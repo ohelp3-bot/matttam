@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>맞땀</title>
+<meta name="description" content="같은 땀을 흘린 사람만 응원할 수 있는 운동 인증 커뮤니티">
+<meta name="theme-color" content="#1b2a6b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="맞땀">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div>
+      <h1 class="big">맞<span>땀</span></h1>
+      <p>가까이하면 물든다. 운동도 그렇게 번진다.</p>
+    </div>
+    <div class="who" id="who" hidden>
+      <b id="meName"></b>
+      <button class="link" id="logout">로그아웃</button>
+    </div>
+  </header>
+
+  <!-- 설정 안 됨 -->
+  <section class="card center" id="noConfig" hidden>
+    <h2>서버 연결 정보가 아직 없어요</h2>
+    <p>config.js 파일에 Supabase 주소와 공개 키를 넣어야 해요.</p>
+  </section>
+
+  <!-- 로그인 / 가입 -->
+  <section class="card" id="authBox" hidden>
+    <div class="tabs" role="tablist">
+      <button role="tab" class="on" data-tab="login">로그인</button>
+      <button role="tab" data-tab="signup">가입하기</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div id="nickRow" hidden>
+        <label for="nick">닉네임 (친구가 나를 찾는 이름)</label>
+        <input id="nick" type="text" maxlength="12" autocomplete="nickname" placeholder="2~12자, 한글·영문·숫자">
+        <small id="nickMsg" class="msg"></small>
+      </div>
+      <label for="email">이메일</label>
+      <input id="email" type="email" autocomplete="email" inputmode="email">
+      <label for="pw">비밀번호 (6자 이상)</label>
+      <input id="pw" type="password" autocomplete="current-password" minlength="6">
+      <div class="err" id="authErr" aria-live="polite"></div>
+      <button class="go wide" type="submit" id="authBtn">로그인</button>
+    </form>
+  </section>
+
+  <!-- 메인 -->
+  <div id="main" hidden>
+    <section class="mine">
+      <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
+      <div class="chips" id="mine"></div>
+    </section>
+
+    <div id="restNote"></div>
+    <section class="inbox" id="inbox" aria-label="받은 초대"></section>
+
+    <div class="bar">
+      <span id="feedInfo"></span>
+      <button class="link" id="refresh">새로고침</button>
+    </div>
+
+    <div class="wrap" id="wrap">
+      <div class="gate" id="gate">
+        <h2 class="big">오늘의 피드는<br>땀으로 열려요</h2>
+        <p>친구들이 오늘 뭘 했는지 보려면, 아무 운동이나 가볍게 하나 인증해 주세요.</p>
+        <ul id="gateList"></ul>
+        <button class="go wide" id="gEnter">가볍게 인증하고 입장하기</button>
+        <button class="no wide" id="gRest"></button>
+      </div>
+      <div class="ghost" id="ghost" aria-hidden="true"></div>
+      <main class="feed" id="feed"></main>
+    </div>
+  </div>
+
+  <button class="fab" id="openBtn" hidden>오늘 운동 인증하기</button>
+</div>
+
+<!-- 인증 올리기 -->
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
+  <form class="panel" id="form">
+    <h2 id="shT">운동 인증</h2>
+    <p class="hint" id="shHint"></p>
+    <div class="ex" id="exBtns"></div>
+    <label for="amt" id="amtL">개수</label>
+    <div class="row"><input id="amt" type="number" inputmode="decimal" min="0"><span class="unit" id="unit">회</span></div>
+    <label for="file" id="fileL">인증 사진 또는 영상</label>
+    <div class="file">
+      <span id="fileHint"></span>
+      <input id="file" type="file">
+      <div class="prev" id="prev"></div>
+    </div>
+    <label for="cap">한마디 (선택)</label>
+    <input id="cap" type="text" maxlength="80" placeholder="예: 아침 공복 푸시업 완료">
+    <div class="err" id="err" aria-live="polite"></div>
+    <div class="btns"><button type="button" class="no" id="cancel">닫기</button><button type="submit" class="go" id="submitBtn">인증 올리기</button></div>
+  </form>
+</div>
+
+<!-- 같이하자 초대 -->
+<div class="sheet" id="isheet" role="dialog" aria-modal="true" aria-labelledby="iT">
+  <form class="panel" id="iform">
+    <h2 id="iT">같이하자 초대</h2>
+    <p class="hint">대결이 아니라 초대예요. 24시간 안에 친구가 같은 운동을 같은 양 이상 인증하면 둘 다 땀 포인트 +10을 받아요.</p>
+    <label for="isearch">친구 닉네임 찾기</label>
+    <input id="isearch" type="text" maxlength="12" placeholder="닉네임 앞글자를 입력">
+    <div class="fl" id="flist"></div>
+    <label>앱이 없는 친구에게는 이 문구를 보내세요</label>
+    <div class="msgbox" id="imsg"></div>
+    <div class="err" id="ierr" aria-live="polite"></div>
+    <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
+    <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

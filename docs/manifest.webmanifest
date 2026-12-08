@@ -1,0 +1,15 @@
+{
+  "name": "맞땀",
+  "short_name": "맞땀",
+  "description": "같은 땀을 흘린 사람만 응원할 수 있는 운동 인증 커뮤니티",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f2ee",
+  "theme_color": "#1b2a6b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

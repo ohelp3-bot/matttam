@@ -1,0 +1,434 @@
+/* 맞땀 앱 — 규칙은 서버(supabase/schema.sql)가 강제하고, 이 파일은 화면만 담당합니다. */
+(() => {
+'use strict';
+const cfg = window.MATTTAM_CONFIG || {};
+const $ = s => document.querySelector(s);
+const show = (el, on) => { el.hidden = !on; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+if (!cfg.url || !cfg.anonKey || !window.supabase) { show($('#noConfig'), true); return; }
+const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+
+const SITE = location.origin + location.pathname;
+const MAX_FILE = 20 * 1024 * 1024;
+const MAX_VIDEO_SEC = 30;
+const COLORS = ['#ff4d2e', '#1f9d6a', '#7a4cff', '#e0a100', '#1b7fd1', '#d6336c'];
+
+let me = null;
+let EX = {}, EX_ORDER = [];
+let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
+let posts = [], comments = {}, sentMap = {}, inbox = [];
+const urls = {};
+const openCmt = new Set();
+let loading = false;
+
+/* ---------- 도우미 ---------- */
+const num = a => Number(a);
+const fmt = (a, ex) => { const e = EX[ex]; if (!e) return String(a); const n = num(a); return (e.unit === 'km' ? String(Math.round(n * 10) / 10) : String(Math.round(n))) + e.unit; };
+const exName = ex => EX[ex]?.name || ex;
+const color = s => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+function ago(ts) {
+  const m = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  if (m < 1440) return `${Math.floor(m / 60)}시간 전`;
+  const d = new Date(ts); return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+function left(dl) {
+  const m = Math.max(0, Math.floor((new Date(dl).getTime() - Date.now()) / 60000));
+  return m ? `${Math.floor(m / 60)}시간 ${m % 60}분 남음` : '시간 종료';
+}
+function toast(t, bad) {
+  const e = $('#toast'); e.textContent = t; e.classList.toggle('bad', !!bad); e.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('show'), 3500);
+}
+function friendly(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  const map = [
+    ['row-level security', '아직 할 수 없어요. 같은 운동을 같은 양 이상 오늘 인증해야 해요.'],
+    ['duplicate key', '이미 처리됐어요.'],
+    ['Invalid login credentials', '이메일 또는 비밀번호가 맞지 않아요.'],
+    ['User already registered', '이미 가입된 이메일이에요. 로그인해 주세요.'],
+    ['Email not confirmed', '가입 확인 메일의 링크를 먼저 눌러 주세요.'],
+    ['Password should be', '비밀번호는 6자 이상이어야 해요.'],
+    ['rate limit', '요청이 많아요. 잠시 후 다시 시도해 주세요.'],
+    ['Failed to fetch', '인터넷 연결을 확인해 주세요.'],
+    ['NetworkError', '인터넷 연결을 확인해 주세요.'],
+    ['exceeded the maximum allowed size', '파일이 너무 커요 (최대 20MB).'],
+    ['mime type', '사진(jpg·png·webp)이나 영상(mp4·mov·webm)만 올릴 수 있어요.']
+  ];
+  for (const [k, v] of map) if (m.toLowerCase().includes(k.toLowerCase())) return v;
+  return m;
+}
+const unwrap = r => { if (r.error) throw r.error; return r.data; };
+
+/* ---------- 로그인 / 가입 ---------- */
+let mode = 'login';
+for (const b of document.querySelectorAll('.tabs button')) {
+  b.addEventListener('click', () => {
+    mode = b.dataset.tab;
+    for (const x of document.querySelectorAll('.tabs button')) x.classList.toggle('on', x === b);
+    show($('#nickRow'), mode === 'signup');
+    $('#authBtn').textContent = mode === 'signup' ? '가입하기' : '로그인';
+    $('#pw').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    $('#authErr').textContent = '';
+  });
+}
+const NICK_RE = /^[0-9A-Za-z가-힣_]{2,12}$/;
+let nickTimer;
+$('#nick').addEventListener('input', () => {
+  clearTimeout(nickTimer);
+  const n = $('#nick').value.trim(), msg = $('#nickMsg');
+  msg.className = 'msg';
+  if (!n) { msg.textContent = ''; return; }
+  if (!NICK_RE.test(n)) { msg.textContent = '2~12자, 한글·영문·숫자·밑줄(_)만 쓸 수 있어요'; msg.classList.add('bad'); return; }
+  nickTimer = setTimeout(async () => {
+    const { data, error } = await sb.rpc('nickname_available', { n });
+    if (error) { msg.textContent = ''; return; }
+    msg.textContent = data ? '사용할 수 있어요' : '이미 있는 닉네임이에요';
+    msg.classList.add(data ? 'ok' : 'bad');
+  }, 350);
+});
+$('#authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('#authErr'); err.style.color = ''; err.textContent = '';
+  const email = $('#email').value.trim(), password = $('#pw').value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = '이메일을 확인해 주세요.'; return; }
+  if (password.length < 6) { err.textContent = '비밀번호는 6자 이상이어야 해요.'; return; }
+  const btn = $('#authBtn'); btn.disabled = true;
+  try {
+    if (mode === 'signup') {
+      const nickname = $('#nick').value.trim();
+      if (!NICK_RE.test(nickname)) throw new Error('닉네임은 2~12자, 한글·영문·숫자·밑줄(_)만 쓸 수 있어요.');
+      if (!unwrap(await sb.rpc('nickname_available', { n: nickname }))) throw new Error('이미 있는 닉네임이에요.');
+      const data = unwrap(await sb.auth.signUp({ email, password, options: { data: { nickname }, emailRedirectTo: SITE } }));
+      if (!data.session) { err.style.color = 'var(--ok)'; err.textContent = '가입 확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.'; }
+    } else {
+      unwrap(await sb.auth.signInWithPassword({ email, password }));
+    }
+  } catch (x) { err.textContent = friendly(x); }
+  btn.disabled = false;
+});
+$('#logout').addEventListener('click', () => sb.auth.signOut());
+
+sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session), 0); });
+
+async function onSession(session) {
+  if (!session) {
+    me = null; $('#pw').value = ''; document.querySelector('[data-tab="login"]').click(); show($('#authBox'), true); show($('#main'), false); show($('#who'), false); show($('#openBtn'), false);
+    return;
+  }
+  if (me && me.id === session.user.id) return;
+  me = { id: session.user.id, nickname: '' };
+  show($('#authBox'), false); show($('#main'), true); show($('#who'), true); show($('#openBtn'), true);
+  try {
+    if (!EX_ORDER.length) await loadExercises();
+    const p = unwrap(await sb.from('profiles').select('nickname').eq('id', me.id).single());
+    me.nickname = p.nickname; $('#meName').textContent = p.nickname;
+  } catch (x) { toast(friendly(x), true); }
+  await loadAll();
+}
+
+/* ---------- 데이터 불러오기 ---------- */
+async function loadExercises() {
+  const rows = unwrap(await sb.from('exercises').select('*'));
+  const order = ['push', 'squat', 'pull', 'rope', 'run', 'bike'];
+  rows.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+  EX = {}; EX_ORDER = rows.map(r => r.code);
+  for (const r of rows) EX[r.code] = { name: r.name, unit: r.unit, min: num(r.entry_min), track: r.unit === 'km' };
+  $('#gateList').innerHTML = rows.map(r => `<li>${esc(r.name)} ${esc(fmt(r.entry_min, r.code))}</li>`).join('');
+  $('#exBtns').innerHTML = rows.map(r => `<button type="button" data-ex="${esc(r.code)}">${esc(r.name)}</button>`).join('');
+}
+
+async function loadAll() {
+  if (!me || loading) return;
+  loading = true;
+  try {
+    const [st, inv, fd] = await Promise.all([
+      sb.rpc('my_status'), sb.rpc('my_invites'),
+      sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60)
+    ]);
+    status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
+    const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
+    const [cm, si] = await Promise.all([
+      ids.length ? sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').in('workout_id', ids).order('created_at') : { data: [] },
+      mine.length ? sb.rpc('sent_invites', { wids: mine }) : { data: [] }
+    ]);
+    comments = {}; for (const c of unwrap(cm) || []) (comments[c.workout_id] ||= []).push(c);
+    sentMap = {}; for (const s of unwrap(si) || []) (sentMap[s.workout_id] ||= []).push(s);
+    const need = [...new Set(posts.map(p => p.media_path))].filter(p => !urls[p] || urls[p].exp < Date.now());
+    if (need.length) {
+      const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
+      for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
+    }
+  } catch (x) { toast(friendly(x), true); }
+  loading = false;
+  render();
+}
+
+/* ---------- 그리기 ---------- */
+function render() { renderMine(); renderInbox(); renderGate(); renderFeed(); }
+
+function renderMine() {
+  $('#pts').textContent = (status.points || 0) + 'P';
+  const t = status.today || {}, ks = Object.keys(t);
+  $('#mine').innerHTML = ks.length
+    ? ks.map(k => `<span class="chip">${esc(exName(k))} <b>${esc(fmt(t[k], k))}</b></span>`).join('')
+    : '<span class="empty">아직 오늘 인증이 없어요. 인증한 만큼 다른 사람 글에 반응할 수 있어요.</span>';
+}
+
+function renderInbox() {
+  $('#inbox').innerHTML = inbox.map(v => {
+    const over = !v.completed_at && new Date(v.deadline) < new Date();
+    const what = `${exName(v.exercise)} ${fmt(v.amount, v.exercise)}`;
+    return `<div class="inv ${v.completed_at ? 'done' : ''} ${over ? 'over' : ''}">
+      <p><b>${esc(v.from_nickname)}</b>님이 "${esc(what)} 같이하자"고 초대했어요</p>
+      <small>${v.completed_at ? '<span class="left">함께 완료! 둘 다 +10P</span>' : over ? '초대 시간이 끝났어요' : `24시간 안에 인증하면 둘 다 +10P · <span class="left">${esc(left(v.deadline))}</span>`}</small>
+      ${!v.completed_at && !over ? `<button class="go" data-accept="${v.id}">같이하고 인증하기</button>` : ''}</div>`;
+  }).join('');
+}
+
+function renderGate() {
+  const g = !status.entered;
+  $('#wrap').classList.toggle('gated', g);
+  $('#ghost').innerHTML = g ? '<div></div><div></div>' : '';
+  const n = status.passes_left ?? 0;
+  $('#gRest').textContent = n ? `오늘은 휴식일 패스 쓰기 (이번 주 ${n}장 남음)` : '이번 주 휴식일 패스를 다 썼어요';
+  $('#gRest').disabled = !n;
+  const onlyRest = status.rested && !Object.keys(status.today || {}).some(k => num(status.today[k]) >= (EX[k]?.min ?? Infinity));
+  $('#restNote').innerHTML = onlyRest ? '<div class="rest">휴식일 패스로 들어왔어요. 오늘은 둘러보고 푹 쉬어요. 반응하려면 그 운동을 인증해야 해요.</div>' : '';
+  $('#feedInfo').textContent = g ? '' : `최근 인증 ${posts.length}개`;
+}
+
+function media(p) {
+  const u = urls[p.media_path]?.url;
+  if (!u) return '<span>불러오는 중…</span>';
+  return p.media_type === 'video'
+    ? `<video src="${esc(u)}" controls playsinline preload="metadata"></video>`
+    : `<img src="${esc(u)}" alt="${esc(p.nickname)}의 인증 사진" loading="lazy">`;
+}
+
+function renderFeed() {
+  if (!posts.length) { $('#feed').innerHTML = status.entered ? '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>' : ''; return; }
+  $('#feed').innerHTML = posts.map(p => {
+    const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
+    const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
+    return `<article class="post">
+      <div class="ph"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
+        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}</b><small>${esc(ago(p.created_at))}</small></div>
+        ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
+      <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div></div>
+      ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
+      <div class="act">
+        <button data-like="${p.id}" class="${p.liked ? 'on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '잠김'} · ${p.like_count}</button>
+        <button data-cmt="${p.id}" ${ok ? '' : 'disabled'}>${ok ? '댓글' : '잠김'} · ${cs.length}</button>
+      </div>
+      ${ok ? '' : `<div class="lock">이 글에 응원·댓글을 남기려면 오늘 <b>${esc(need)} 이상</b> 인증이 필요해요.<button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하고 인증하기</button></div>`}
+      ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
+      ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
+      ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
+      ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
+      ${ok && openCmt.has(p.id) ? `<form class="cform" data-form="${p.id}"><input type="text" maxlength="200" placeholder="같은 땀을 흘린 사람으로서 한마디" aria-label="댓글"><button>등록</button></form>` : ''}
+    </article>`;
+  }).join('');
+}
+
+/* ---------- 피드 동작 ---------- */
+$('#feed').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  const find = v => posts.find(p => String(p.id) === String(v));
+  try {
+    if (t.dataset.like) {
+      const p = find(t.dataset.like); t.disabled = true;
+      if (p.liked) unwrap(await sb.from('likes').delete().eq('workout_id', p.id).eq('user_id', me.id));
+      else unwrap(await sb.from('likes').insert({ workout_id: p.id }));
+      await loadAll();
+    } else if (t.dataset.cmt) {
+      const id = +t.dataset.cmt; openCmt.has(id) ? openCmt.delete(id) : openCmt.add(id); render();
+      document.querySelector(`[data-form="${id}"] input`)?.focus();
+    } else if (t.dataset.unlock) {
+      const p = find(t.dataset.unlock);
+      openSheet(p.exercise, p.amount, `${p.nickname}님 글에 반응하려면 ${exName(p.exercise)} ${fmt(p.amount, p.exercise)} 이상 인증해야 해요.`, p.id);
+    } else if (t.dataset.invite) {
+      openInvite(find(t.dataset.invite));
+    } else if (t.dataset.del) {
+      const p = find(t.dataset.del);
+      if (!window.confirm('이 인증을 삭제할까요? 사진·영상도 함께 지워져요.')) return;
+      unwrap(await sb.from('workouts').delete().eq('id', p.id));
+      await sb.storage.from('proofs').remove([p.media_path]);
+      toast('삭제했어요'); await loadAll();
+    }
+  } catch (x) { toast(friendly(x), true); await loadAll(); }
+});
+$('#feed').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target.closest('[data-form]'); if (!f) return;
+  const inp = f.querySelector('input'), body = inp.value.trim(); if (!body) return;
+  f.querySelector('button').disabled = true;
+  try { unwrap(await sb.from('comments').insert({ workout_id: +f.dataset.form, body })); await loadAll(); document.querySelector(`[data-form="${f.dataset.form}"] input`)?.focus(); }
+  catch (x) { toast(friendly(x), true); f.querySelector('button').disabled = false; }
+});
+$('#inbox').addEventListener('click', e => {
+  const b = e.target.closest('[data-accept]'); if (!b) return;
+  const v = inbox.find(x => String(x.id) === b.dataset.accept);
+  openSheet(v.exercise, v.amount, `${v.from_nickname}님의 초대: ${exName(v.exercise)} ${fmt(v.amount, v.exercise)} 이상 인증하면 둘 다 +10P`, v.workout_id);
+});
+$('#refresh').addEventListener('click', loadAll);
+$('#gEnter').addEventListener('click', () => openSheet(EX_ORDER[0], EX[EX_ORDER[0]]?.min, '아무 종목이나 가볍게 인증하면 오늘 피드가 열려요.'));
+$('#gRest').addEventListener('click', async () => {
+  try { unwrap(await sb.rpc('use_rest_pass')); toast('휴식일 패스 사용! 오늘은 쉬어도 괜찮아요'); await loadAll(); }
+  catch (x) { toast(friendly(x), true); }
+});
+
+/* ---------- 인증 올리기 ---------- */
+let cur = null, file = null, inspired = null;
+function pick(ex) {
+  cur = ex; const e = EX[ex];
+  for (const b of document.querySelectorAll('#exBtns button')) b.classList.toggle('on', b.dataset.ex === ex);
+  $('#unit').textContent = e.unit; $('#amt').step = e.track ? '0.1' : '1';
+  $('#amtL').textContent = e.track ? '거리' : '개수';
+  $('#fileL').textContent = e.track ? '트래킹 기록 화면 (캡처 사진)' : '인증 사진 또는 영상';
+  $('#fileHint').textContent = e.track ? '러닝·자전거 앱에서 거리와 시간이 보이는 화면을 캡처해 올려요' : `운동하는 모습의 사진, 또는 ${MAX_VIDEO_SEC}초 이하·20MB 이하 영상`;
+  $('#file').accept = e.track ? 'image/*' : 'image/*,video/*';
+}
+function openSheet(ex, amt, hint, insp) {
+  $('#form').reset(); file = null; inspired = insp || null;
+  $('#prev').innerHTML = ''; $('#err').textContent = '';
+  pick(EX[ex] ? ex : EX_ORDER[0]);
+  if (amt) $('#amt').value = num(amt);
+  $('#shHint').textContent = hint || '종목과 양을 고르고 사진·영상을 올려요.';
+  $('#sheet').classList.add('open');
+}
+const closeSheet = () => $('#sheet').classList.remove('open');
+$('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
+$('#exBtns').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
+$('#cancel').addEventListener('click', closeSheet);
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); } });
+
+function videoSeconds(f) {
+  return new Promise(res => {
+    const v = document.createElement('video'), u = URL.createObjectURL(f);
+    v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => { res(v.duration); URL.revokeObjectURL(u); };
+    v.onerror = () => { res(NaN); URL.revokeObjectURL(u); };
+    v.src = u;
+  });
+}
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; file = null; $('#prev').innerHTML = ''; $('#err').textContent = '';
+  if (!f) return;
+  const kind = f.type.startsWith('video') ? 'video' : f.type.startsWith('image') ? 'image' : '';
+  if (!kind) { $('#err').textContent = '사진이나 영상 파일만 올릴 수 있어요.'; return; }
+  if (kind === 'video') {
+    if (f.size > MAX_FILE) { $('#err').textContent = '영상이 20MB를 넘어요. 더 짧게 찍어 주세요.'; return; }
+    const s = await videoSeconds(f);
+    if (s > MAX_VIDEO_SEC + 0.5) { $('#err').textContent = `영상은 ${MAX_VIDEO_SEC}초 이하만 올릴 수 있어요 (지금 ${Math.round(s)}초).`; return; }
+  }
+  file = { f, kind };
+  const u = URL.createObjectURL(f);
+  $('#prev').innerHTML = kind === 'video' ? `<video src="${u}" controls playsinline muted></video>` : `<img src="${u}" alt="미리보기">`;
+});
+
+async function shrinkImage(f) {
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    if (blob) return { blob, type: 'image/jpeg', ext: 'jpg' };
+  } catch (_) { /* 아래로 */ }
+  const ext = (f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  return { blob: f, type: f.type, ext };
+}
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('#err'), a = parseFloat($('#amt').value), e2 = EX[cur];
+  if (!(a > 0)) { err.textContent = (e2.track ? '거리' : '개수') + '를 입력해 주세요.'; return; }
+  if (!file) { err.textContent = '인증 ' + (e2.track ? '캡처 사진' : '사진이나 영상') + '을 올려 주세요.'; return; }
+  const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = '올리는 중…';
+  const wasIn = status.entered;
+  let path = null;
+  try {
+    let up;
+    if (file.kind === 'image') up = await shrinkImage(file.f);
+    else { const ext = (file.f.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4'; up = { blob: file.f, type: file.f.type || 'video/mp4', ext }; }
+    if (up.blob.size > MAX_FILE) throw new Error('파일이 너무 커요 (최대 20MB).');
+    path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${up.ext}`;
+    unwrap(await sb.storage.from('proofs').upload(path, up.blob, { contentType: up.type, upsert: false }));
+    const cap = $('#cap').value.trim();
+    unwrap(await sb.from('workouts').insert({ exercise: cur, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
+    path = null;
+    closeSheet();
+    const beforePts = status.points || 0;
+    await loadAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
+    else if (!wasIn && status.entered) toast('오늘 피드가 열렸어요!');
+    else if (!wasIn) toast(`입장 기준(${e2.name} ${fmt(e2.min, cur)})에 조금 모자라요`, true);
+    else toast('인증 완료!');
+  } catch (x) {
+    err.textContent = friendly(x);
+    if (path) await sb.storage.from('proofs').remove([path]);
+  }
+  btn.disabled = false; btn.textContent = '인증 올리기';
+});
+
+/* ---------- 같이하자 초대 ---------- */
+let ipost = null; const picked = new Map();
+const inviteText = p => `오늘 ${exName(p.exercise)} ${fmt(p.amount, p.exercise)} 같이하자! 24시간 안에 맞땀에서 인증하면 우리 둘 다 땀 포인트 +10이야. 가입하고 내 닉네임 "${me.nickname}"을 알려 줘. ${SITE}`;
+function openInvite(p) {
+  ipost = p; picked.clear();
+  $('#isearch').value = ''; $('#flist').innerHTML = ''; $('#ierr').textContent = '';
+  $('#imsg').textContent = inviteText(p);
+  $('#isheet').classList.add('open');
+}
+function closeInv() { $('#isheet').classList.remove('open'); }
+$('#icancel').addEventListener('click', closeInv);
+$('#isheet').addEventListener('click', e => { if (e.target.id === 'isheet') closeInv(); });
+function drawFriends(rows) {
+  const sent = new Set((sentMap[ipost.id] || []).map(x => x.to_nickname));
+  const all = new Map(picked); for (const r of rows) all.set(r.id, r.nickname);
+  $('#flist').innerHTML = [...all].map(([id, n]) => `<label><input type="checkbox" value="${esc(id)}" data-n="${esc(n)}" ${picked.has(id) ? 'checked' : ''} ${sent.has(n) ? 'disabled' : ''}>${esc(n)}${sent.has(n) ? ' (보냄)' : ''}</label>`).join('')
+    || '<small class="msg">닉네임을 입력하면 친구가 나와요.</small>';
+}
+let sTimer;
+$('#isearch').addEventListener('input', () => {
+  clearTimeout(sTimer);
+  const q = $('#isearch').value.trim();
+  sTimer = setTimeout(async () => {
+    if (!q) { drawFriends([]); return; }
+    try {
+      const like = q.replace(/[\\%_]/g, m => '\\' + m) + '%';
+      drawFriends(unwrap(await sb.from('profiles').select('id,nickname').ilike('nickname', like).neq('id', me.id).limit(8)));
+    } catch (x) { $('#ierr').textContent = friendly(x); }
+  }, 300);
+});
+$('#flist').addEventListener('change', e => {
+  const i = e.target; if (i.type !== 'checkbox') return;
+  i.checked ? picked.set(i.value, i.dataset.n) : picked.delete(i.value);
+});
+$('#icopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(inviteText(ipost)); $('#ierr').style.color = 'var(--ok)'; $('#ierr').textContent = '복사했어요. 카톡에 붙여 넣으면 돼요.'; }
+  catch (_) { $('#ierr').style.color = ''; $('#ierr').textContent = '복사가 막혔어요. 위 문구를 길게 눌러 복사해 주세요.'; }
+});
+$('#iform').addEventListener('submit', async e => {
+  e.preventDefault(); $('#ierr').style.color = '';
+  if (!picked.size) { $('#ierr').textContent = '친구를 한 명 이상 골라 주세요.'; return; }
+  const btn = $('#isend'); btn.disabled = true;
+  try {
+    unwrap(await sb.from('invites').insert([...picked.keys()].map(to_user => ({ workout_id: ipost.id, to_user }))));
+    toast(`${picked.size}명에게 초대를 보냈어요`); closeInv(); await loadAll();
+  } catch (x) { $('#ierr').textContent = friendly(x); }
+  btn.disabled = false;
+});
+
+/* ---------- 자동 새로고침 ---------- */
+const sheetOpen = () => !!document.querySelector('.sheet.open');
+setInterval(() => { if (me && !document.hidden && !sheetOpen()) renderInbox(); }, 30000);
+setInterval(() => { if (me && !document.hidden && !sheetOpen()) loadAll(); }, 90000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !sheetOpen()) loadAll(); });
+})();
