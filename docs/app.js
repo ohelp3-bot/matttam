@@ -300,6 +300,7 @@ function pick(ex) {
   $('#exName').disabled = fixedEx; $('#exUnit').disabled = fixedEx;
   for (const b of document.querySelectorAll('#exBtns button')) b.classList.toggle('on', b.dataset.ex === cur);
   show($('#customBox'), isCustom());
+  $('#exHint').textContent = '';
   syncUnit();
 }
 function syncUnit() {
@@ -321,11 +322,21 @@ function openSheet(ex, amt, hint, insp) {
 const closeSheet = () => $('#sheet').classList.remove('open');
 $('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
 $('#exBtns').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
+let rTimer;
 $('#exName').addEventListener('input', () => {
   const n = $('#exName').value.trim();
   const hit = Object.values(EX).find(x => !x.preset && x.name === n);
   if (hit) $('#exUnit').value = hit.unit;
   syncUnit();
+  clearTimeout(rTimer); $('#exHint').textContent = '';
+  if (!n) return;
+  rTimer = setTimeout(async () => {
+    const { data } = await sb.rpc('resolve_exercise', { p_name: n });
+    if (!data || $('#exName').value.trim() !== n) return;
+    if (data.unit) { $('#exUnit').value = data.unit; syncUnit(); }
+    const same = data.name.replace(/\s/g, '') === n.replace(/\s/g, '');
+    $('#exHint').textContent = !same || data.code ? `${data.name}${data.unit ? '(' + data.unit + ')' : ''} 종목으로 기록돼요` : '';
+  }, 300);
 });
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
