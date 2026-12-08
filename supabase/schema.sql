@@ -1,0 +1,381 @@
+-- =========================================================
+-- 맞땀 서버 설계도 (Supabase SQL Editor에 통째로 붙여 넣고 Run)
+-- 여러 번 실행해도 안전하게 만들었습니다.
+-- 규칙은 모두 서버에서 강제됩니다. 앱을 조작해도 우회할 수 없습니다.
+-- =========================================================
+
+-- 1) 운동 종류와 "오늘 입장" 기준 ----------------------------
+create table if not exists public.exercises (
+  code text primary key,
+  name text not null,
+  unit text not null,
+  entry_min numeric not null
+);
+insert into public.exercises (code, name, unit, entry_min) values
+  ('push',  '푸시업', '회', 10),
+  ('squat', '스쿼트', '회', 10),
+  ('pull',  '풀업',   '회', 3),
+  ('rope',  '줄넘기', '회', 100),
+  ('run',   '러닝',   'km', 1),
+  ('bike',  '자전거', 'km', 3)
+on conflict (code) do update
+  set name = excluded.name, unit = excluded.unit, entry_min = excluded.entry_min;
+
+-- 한국 시간 기준 "오늘"
+create or replace function public.kst_today() returns date
+language sql stable as $$ select (now() at time zone 'Asia/Seoul')::date $$;
+create or replace function public.kst_start() returns timestamptz
+language sql stable as $$ select (public.kst_today()::timestamp at time zone 'Asia/Seoul') $$;
+
+-- 2) 테이블 ---------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  nickname text not null unique
+    check (char_length(nickname) between 2 and 12 and nickname ~ '^[0-9A-Za-z가-힣_]+$'),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.workouts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  exercise text not null references public.exercises(code),
+  amount numeric not null check (amount > 0 and amount <= 100000),
+  caption text check (caption is null or char_length(caption) <= 80),
+  media_path text not null check (char_length(media_path) <= 200),
+  media_type text not null check (media_type in ('image', 'video')),
+  inspired_by bigint references public.workouts(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists workouts_created_idx on public.workouts (created_at desc);
+create index if not exists workouts_user_idx on public.workouts (user_id, created_at desc);
+create index if not exists workouts_inspired_idx on public.workouts (inspired_by);
+
+create table if not exists public.likes (
+  workout_id bigint not null references public.workouts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (workout_id, user_id)
+);
+
+create table if not exists public.comments (
+  id bigint generated always as identity primary key,
+  workout_id bigint not null references public.workouts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists comments_workout_idx on public.comments (workout_id, created_at);
+
+create table if not exists public.invites (
+  id bigint generated always as identity primary key,
+  workout_id bigint not null references public.workouts(id) on delete cascade,
+  from_user uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  to_user uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  deadline timestamptz not null default now() + interval '24 hours',
+  completed_workout bigint references public.workouts(id) on delete set null,
+  completed_at timestamptz,
+  unique (workout_id, to_user),
+  check (from_user <> to_user)
+);
+create index if not exists invites_to_idx on public.invites (to_user, created_at desc);
+create index if not exists invites_from_idx on public.invites (from_user, created_at desc);
+
+create table if not exists public.rest_passes (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  day date not null,
+  primary key (user_id, day)
+);
+
+-- 3) 규칙 함수 ------------------------------------------------
+-- 오늘 피드에 들어올 수 있나? (가벼운 인증 또는 휴식일 패스)
+drop function if exists public.has_entered(uuid) cascade;
+create or replace function public.has_entered() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (
+    exists (select 1 from public.workouts w join public.exercises e on e.code = w.exercise
+            where w.user_id = auth.uid() and w.created_at >= public.kst_start() and w.amount >= e.entry_min)
+    or exists (select 1 from public.rest_passes r where r.user_id = auth.uid() and r.day = public.kst_today())
+  )
+$$;
+
+-- 이 글에 반응(응원·댓글)할 수 있나? (오늘 같은 종목을 같은 양 이상)
+create or replace function public.can_react(wid bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.workouts t
+    where t.id = wid and (
+      t.user_id = auth.uid()
+      or exists (select 1 from public.workouts m
+                 where m.user_id = auth.uid() and m.exercise = t.exercise
+                   and m.amount >= t.amount and m.created_at >= public.kst_start())
+    )
+  )
+$$;
+
+-- 4) 자동 처리(트리거) ----------------------------------------
+-- 가입하면 프로필 자동 생성
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    insert into public.profiles (id, nickname)
+    values (new.id, btrim(coalesce(new.raw_user_meta_data->>'nickname', '')));
+  exception when unique_violation or check_violation then
+    insert into public.profiles (id, nickname)
+    values (new.id, 'user_' || substr(replace(new.id::text, '-', ''), 1, 6));
+  end;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 인증 글: 시간·작성자 위조 방지, "따라 한 글" 검증
+create or replace function public.workouts_before_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare t public.workouts;
+begin
+  new.user_id := auth.uid();
+  new.created_at := now();
+  if new.user_id is null then raise exception '로그인이 필요해요'; end if;
+  if split_part(new.media_path, '/', 1) <> new.user_id::text then
+    raise exception '인증 파일 경로가 올바르지 않아요';
+  end if;
+  if new.inspired_by is not null then
+    select * into t from public.workouts where id = new.inspired_by;
+    if not found or t.user_id = new.user_id or t.exercise <> new.exercise or new.amount < t.amount then
+      new.inspired_by := null;
+    end if;
+  end if;
+  if new.inspired_by is null then
+    select i.workout_id into new.inspired_by
+    from public.invites i join public.workouts w on w.id = i.workout_id
+    where i.to_user = new.user_id and i.completed_at is null and i.deadline > now()
+      and w.exercise = new.exercise and new.amount >= w.amount
+    order by i.created_at limit 1;
+  end if;
+  return new;
+end $$;
+drop trigger if exists workouts_before_insert on public.workouts;
+create trigger workouts_before_insert before insert on public.workouts
+  for each row execute function public.workouts_before_insert();
+
+-- 인증하면 받은 초대 자동 완료
+create or replace function public.workouts_after_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.invites i
+     set completed_workout = new.id, completed_at = now()
+    from public.workouts t
+   where i.workout_id = t.id and i.to_user = new.user_id
+     and i.completed_at is null and i.deadline > now()
+     and t.exercise = new.exercise and new.amount >= t.amount;
+  return new;
+end $$;
+drop trigger if exists workouts_after_insert on public.workouts;
+create trigger workouts_after_insert after insert on public.workouts
+  for each row execute function public.workouts_after_insert();
+
+-- 초대: 위조 방지 (보낸 사람·마감 시간은 서버가 정함)
+create or replace function public.invites_before_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.from_user := auth.uid();
+  new.created_at := now();
+  new.deadline := now() + interval '24 hours';
+  new.completed_workout := null;
+  new.completed_at := null;
+  if (select count(*) from public.invites where from_user = new.from_user and created_at > now() - interval '1 day') >= 30 then
+    raise exception '하루에 보낼 수 있는 초대(30개)를 다 썼어요';
+  end if;
+  return new;
+end $$;
+drop trigger if exists invites_before_insert on public.invites;
+create trigger invites_before_insert before insert on public.invites
+  for each row execute function public.invites_before_insert();
+
+-- 댓글·응원: 작성자 위조 방지
+create or replace function public.force_owner() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.user_id := auth.uid();
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists likes_force_owner on public.likes;
+create trigger likes_force_owner before insert on public.likes
+  for each row execute function public.force_owner();
+drop trigger if exists comments_force_owner on public.comments;
+create trigger comments_force_owner before insert on public.comments
+  for each row execute function public.force_owner();
+
+-- 5) 앱이 부르는 기능(RPC) ------------------------------------
+create or replace function public.nickname_available(n text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select btrim(n) ~ '^[0-9A-Za-z가-힣_]{2,12}$'
+     and not exists (select 1 from public.profiles where lower(nickname) = lower(btrim(n)))
+$$;
+
+create or replace function public.rest_passes_left() returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(0, 2 - count(*))::int from public.rest_passes
+  where user_id = auth.uid() and day >= date_trunc('week', public.kst_today())::date
+$$;
+
+create or replace function public.use_rest_pass() returns int
+language plpgsql security definer set search_path = public as $$
+declare used int;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요해요'; end if;
+  if exists (select 1 from public.rest_passes where user_id = auth.uid() and day = public.kst_today()) then
+    return public.rest_passes_left();
+  end if;
+  select count(*) into used from public.rest_passes
+   where user_id = auth.uid() and day >= date_trunc('week', public.kst_today())::date;
+  if used >= 2 then raise exception '이번 주 휴식일 패스를 모두 썼어요'; end if;
+  insert into public.rest_passes (user_id, day) values (auth.uid(), public.kst_today());
+  return public.rest_passes_left();
+end $$;
+
+create or replace function public.my_status() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'entered', public.has_entered(),
+    'rested', exists (select 1 from public.rest_passes where user_id = auth.uid() and day = public.kst_today()),
+    'passes_left', public.rest_passes_left(),
+    'points', 10 * (select count(*) from public.invites
+                    where completed_at is not null and (from_user = auth.uid() or to_user = auth.uid())),
+    'today', coalesce((select json_object_agg(exercise, best) from (
+                select exercise, max(amount) best from public.workouts
+                where user_id = auth.uid() and created_at >= public.kst_start() group by exercise) s), '{}'::json)
+  )
+$$;
+
+-- 받은 초대 (피드가 잠겨 있어도 보여야 하므로 별도 함수)
+create or replace function public.my_invites() returns table (
+  id bigint, workout_id bigint, from_nickname text, exercise text, amount numeric,
+  deadline timestamptz, completed_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select i.id, i.workout_id, p.nickname, w.exercise, w.amount, i.deadline, i.completed_at
+  from public.invites i
+  join public.workouts w on w.id = i.workout_id
+  join public.profiles p on p.id = i.from_user
+  where i.to_user = auth.uid() and i.created_at > now() - interval '3 days'
+  order by i.created_at desc limit 20
+$$;
+
+create or replace function public.sent_invites(wids bigint[]) returns table (
+  workout_id bigint, to_nickname text, deadline timestamptz, completed_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select i.workout_id, p.nickname, i.deadline, i.completed_at
+  from public.invites i join public.profiles p on p.id = i.to_user
+  where i.from_user = auth.uid() and i.workout_id = any(wids)
+  order by i.created_at
+$$;
+
+-- 6) 피드 보기 -------------------------------------------------
+drop view if exists public.feed;
+create view public.feed with (security_invoker = true) as
+select w.id, w.user_id, w.exercise, w.amount, w.caption, w.media_path, w.media_type,
+       w.inspired_by, w.created_at, p.nickname,
+       (select count(*) from public.likes l where l.workout_id = w.id)::int as like_count,
+       exists (select 1 from public.likes l where l.workout_id = w.id and l.user_id = auth.uid()) as liked,
+       (select count(distinct x.user_id) from public.workouts x where x.inspired_by = w.id)::int as spread,
+       public.can_react(w.id) as can_react
+from public.workouts w
+join public.profiles p on p.id = w.user_id;
+
+-- 7) 보안 규칙 (RLS) -----------------------------------------
+alter table public.exercises   enable row level security;
+alter table public.profiles    enable row level security;
+alter table public.workouts    enable row level security;
+alter table public.likes       enable row level security;
+alter table public.comments    enable row level security;
+alter table public.invites     enable row level security;
+alter table public.rest_passes enable row level security;
+
+drop policy if exists "exercises read" on public.exercises;
+create policy "exercises read" on public.exercises for select to anon, authenticated using (true);
+
+drop policy if exists "profiles read" on public.profiles;
+create policy "profiles read" on public.profiles for select to authenticated using (true);
+
+drop policy if exists "workouts read" on public.workouts;
+create policy "workouts read" on public.workouts for select to authenticated
+  using (user_id = auth.uid() or public.has_entered());
+drop policy if exists "workouts insert" on public.workouts;
+create policy "workouts insert" on public.workouts for insert to authenticated
+  with check (user_id = auth.uid());
+drop policy if exists "workouts delete" on public.workouts;
+create policy "workouts delete" on public.workouts for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "likes read" on public.likes;
+create policy "likes read" on public.likes for select to authenticated
+  using (user_id = auth.uid() or public.has_entered());
+drop policy if exists "likes insert" on public.likes;
+create policy "likes insert" on public.likes for insert to authenticated
+  with check (user_id = auth.uid() and public.can_react(workout_id));
+drop policy if exists "likes delete" on public.likes;
+create policy "likes delete" on public.likes for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "comments read" on public.comments;
+create policy "comments read" on public.comments for select to authenticated
+  using (user_id = auth.uid() or public.has_entered());
+drop policy if exists "comments insert" on public.comments;
+create policy "comments insert" on public.comments for insert to authenticated
+  with check (user_id = auth.uid() and public.can_react(workout_id));
+drop policy if exists "comments delete" on public.comments;
+create policy "comments delete" on public.comments for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "invites read" on public.invites;
+create policy "invites read" on public.invites for select to authenticated
+  using (from_user = auth.uid() or to_user = auth.uid());
+drop policy if exists "invites insert" on public.invites;
+create policy "invites insert" on public.invites for insert to authenticated
+  with check (from_user = auth.uid()
+    and exists (select 1 from public.workouts w where w.id = workout_id and w.user_id = auth.uid()));
+
+drop policy if exists "rest read" on public.rest_passes;
+create policy "rest read" on public.rest_passes for select to authenticated
+  using (user_id = auth.uid());
+
+-- 권한: 로그인 안 한 사람(anon)은 운동 종류 말고는 아무것도 못 봄
+revoke all on public.profiles, public.workouts, public.likes, public.comments,
+              public.invites, public.rest_passes, public.feed from anon;
+grant usage on schema public to anon, authenticated;
+grant select on public.exercises to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, delete on public.workouts, public.likes, public.comments to authenticated;
+grant select, insert on public.invites to authenticated;
+grant select on public.rest_passes, public.feed to authenticated;
+
+revoke execute on function public.has_entered(), public.can_react(bigint),
+  public.rest_passes_left(), public.use_rest_pass(), public.my_status(),
+  public.my_invites(), public.sent_invites(bigint[]) from public, anon;
+grant execute on function public.has_entered(), public.can_react(bigint),
+  public.rest_passes_left(), public.use_rest_pass(), public.my_status(),
+  public.my_invites(), public.sent_invites(bigint[]) to authenticated;
+grant execute on function public.nickname_available(text) to anon, authenticated;
+
+-- 8) 사진·영상 보관함 ------------------------------------------
+-- 비공개 보관함, 파일당 최대 20MB, 사진·영상만
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('proofs', 'proofs', false, 20971520,
+        array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "proofs upload own" on storage.objects;
+create policy "proofs upload own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'proofs' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "proofs read" on storage.objects;
+create policy "proofs read" on storage.objects for select to authenticated
+  using (bucket_id = 'proofs' and ((storage.foldername(name))[1] = auth.uid()::text
+                                   or public.has_entered()));
+drop policy if exists "proofs delete own" on storage.objects;
+create policy "proofs delete own" on storage.objects for delete to authenticated
+  using (bucket_id = 'proofs' and (storage.foldername(name))[1] = auth.uid()::text);
