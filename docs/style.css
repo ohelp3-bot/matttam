@@ -97,6 +97,8 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .ex{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .ex button{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .ex button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.panel select{width:100%;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:0 12px;min-height:48px}
+.panel input:disabled,.panel select:disabled{opacity:.7}
 .row{display:flex;gap:8px;align-items:center}.row input{flex:1}
 .unit{white-space:nowrap;color:var(--mute)}
 .file{border:2px dashed var(--line);border-radius:14px;padding:14px;text-align:center;font-size:14px;color:var(--mute)}

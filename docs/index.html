@@ -93,6 +93,13 @@
     <h2 id="shT">운동 인증</h2>
     <p class="hint" id="shHint"></p>
     <div class="ex" id="exBtns"></div>
+    <div class="custom" id="customBox" hidden>
+      <label for="exName">종목 이름</label>
+      <input id="exName" type="text" maxlength="20" list="exList" autocomplete="off" placeholder="예: 버피, 플랭크, 계단 오르기">
+      <datalist id="exList"></datalist>
+      <label for="exUnit">단위</label>
+      <select id="exUnit"><option value="회">회 (개수)</option><option value="분">분</option><option value="초">초</option><option value="km">km (거리)</option></select>
+    </div>
     <label for="amt" id="amtL">개수</label>
     <div class="row"><input id="amt" type="number" inputmode="decimal" min="0"><span class="unit" id="unit">회</span></div>
     <label for="file" id="fileL">인증 사진 또는 영상</label>

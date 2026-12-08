@@ -133,11 +133,13 @@ async function onSession(session) {
 async function loadExercises() {
   const rows = unwrap(await sb.from('exercises').select('*'));
   const order = ['push', 'squat', 'pull', 'rope', 'run', 'bike'];
-  rows.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
-  EX = {}; EX_ORDER = rows.map(r => r.code);
-  for (const r of rows) EX[r.code] = { name: r.name, unit: r.unit, min: num(r.entry_min), track: r.unit === 'km' };
-  $('#gateList').innerHTML = rows.map(r => `<li>${esc(r.name)} ${esc(fmt(r.entry_min, r.code))}</li>`).join('');
-  $('#exBtns').innerHTML = rows.map(r => `<button type="button" data-ex="${esc(r.code)}">${esc(r.name)}</button>`).join('');
+  const pre = rows.filter(r => r.is_preset).sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+  const custom = rows.filter(r => !r.is_preset).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  EX = {}; EX_ORDER = pre.map(r => r.code);
+  for (const r of rows) EX[r.code] = { name: r.name, unit: r.unit, min: num(r.entry_min), track: r.unit === 'km', preset: !!r.is_preset };
+  $('#gateList').innerHTML = pre.map(r => `<li>${esc(r.name)} ${esc(fmt(r.entry_min, r.code))}</li>`).join('') + '<li>직접 만든 종목: 10회 · 5분 · 60초 · 1km</li>';
+  $('#exBtns').innerHTML = pre.map(r => `<button type="button" data-ex="${esc(r.code)}">${esc(r.name)}</button>`).join('') + '<button type="button" data-ex="__custom">직접 입력</button>';
+  $('#exList').innerHTML = custom.map(r => `<option value="${esc(r.name)}">${esc(r.unit)}</option>`).join('');
 }
 
 async function loadAll() {
@@ -149,6 +151,7 @@ async function loadAll() {
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60)
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
+    if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
       ids.length ? sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').in('workout_id', ids).order('created_at') : { data: [] },
@@ -281,18 +284,34 @@ $('#gRest').addEventListener('click', async () => {
 });
 
 /* ---------- 인증 올리기 ---------- */
-let cur = null, file = null, inspired = null;
+let cur = null, file = null, inspired = null, fixedEx = false;
+const UNIT_MIN = { '회': 10, '분': 5, '초': 60, 'km': 1 };
+const EX_NAME_RE = /^[0-9A-Za-z가-힣 ]{1,20}$/;
+const isCustom = () => cur === '__custom';
+const fmtU = (a, u) => (u === 'km' ? String(Math.round(num(a) * 10) / 10) : String(Math.round(num(a)))) + u;
+function curInfo() {
+  if (!isCustom()) return EX[cur];
+  const u = $('#exUnit').value;
+  return { name: $('#exName').value.trim().replace(/\s+/g, ' '), unit: u, track: u === 'km', min: UNIT_MIN[u] };
+}
 function pick(ex) {
-  cur = ex; const e = EX[ex];
-  for (const b of document.querySelectorAll('#exBtns button')) b.classList.toggle('on', b.dataset.ex === ex);
+  if (EX[ex] && !EX[ex].preset) { cur = '__custom'; $('#exName').value = EX[ex].name; $('#exUnit').value = EX[ex].unit; fixedEx = true; }
+  else { if (ex === '__custom' && fixedEx) $('#exName').value = ''; cur = ex; fixedEx = false; }
+  $('#exName').disabled = fixedEx; $('#exUnit').disabled = fixedEx;
+  for (const b of document.querySelectorAll('#exBtns button')) b.classList.toggle('on', b.dataset.ex === cur);
+  show($('#customBox'), isCustom());
+  syncUnit();
+}
+function syncUnit() {
+  const e = curInfo();
   $('#unit').textContent = e.unit; $('#amt').step = e.track ? '0.1' : '1';
-  $('#amtL').textContent = e.track ? '거리' : '개수';
+  $('#amtL').textContent = e.track ? '거리' : e.unit === '회' ? '개수' : '시간';
   $('#fileL').textContent = e.track ? '트래킹 기록 화면 (캡처 사진)' : '인증 사진 또는 영상';
   $('#fileHint').textContent = e.track ? '러닝·자전거 앱에서 거리와 시간이 보이는 화면을 캡처해 올려요' : `운동하는 모습의 사진, 또는 ${MAX_VIDEO_SEC}초 이하·20MB 이하 영상`;
   $('#file').accept = e.track ? 'image/*' : 'image/*,video/*';
 }
 function openSheet(ex, amt, hint, insp) {
-  $('#form').reset(); file = null; inspired = insp || null;
+  $('#form').reset(); file = null; inspired = insp || null; fixedEx = false;
   $('#prev').innerHTML = ''; $('#err').textContent = '';
   pick(EX[ex] ? ex : EX_ORDER[0]);
   if (amt) $('#amt').value = num(amt);
@@ -302,6 +321,13 @@ function openSheet(ex, amt, hint, insp) {
 const closeSheet = () => $('#sheet').classList.remove('open');
 $('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
 $('#exBtns').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
+$('#exName').addEventListener('input', () => {
+  const n = $('#exName').value.trim();
+  const hit = Object.values(EX).find(x => !x.preset && x.name === n);
+  if (hit) $('#exUnit').value = hit.unit;
+  syncUnit();
+});
+$('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); } });
@@ -346,13 +372,16 @@ async function shrinkImage(f) {
 
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
-  const err = $('#err'), a = parseFloat($('#amt').value), e2 = EX[cur];
+  const err = $('#err'), a = parseFloat($('#amt').value), e2 = curInfo();
+  if (isCustom() && !EX_NAME_RE.test(e2.name)) { err.textContent = '종목 이름은 20자 이내 한글·영문·숫자로 써 주세요.'; return; }
   if (!(a > 0)) { err.textContent = (e2.track ? '거리' : '개수') + '를 입력해 주세요.'; return; }
   if (!file) { err.textContent = '인증 ' + (e2.track ? '캡처 사진' : '사진이나 영상') + '을 올려 주세요.'; return; }
   const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = '올리는 중…';
   const wasIn = status.entered;
   let path = null;
   try {
+    let code = cur;
+    if (isCustom()) { code = unwrap(await sb.rpc('add_exercise', { p_name: e2.name, p_unit: e2.unit })); if (!EX[code]) await loadExercises(); }
     let up;
     if (file.kind === 'image') up = await shrinkImage(file.f);
     else { const ext = (file.f.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4'; up = { blob: file.f, type: file.f.type || 'video/mp4', ext }; }
@@ -360,7 +389,7 @@ $('#form').addEventListener('submit', async e => {
     path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${up.ext}`;
     unwrap(await sb.storage.from('proofs').upload(path, up.blob, { contentType: up.type, upsert: false }));
     const cap = $('#cap').value.trim();
-    unwrap(await sb.from('workouts').insert({ exercise: cur, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
+    unwrap(await sb.from('workouts').insert({ exercise: code, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
     path = null;
     closeSheet();
     const beforePts = status.points || 0;
@@ -368,7 +397,7 @@ $('#form').addEventListener('submit', async e => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
     else if (!wasIn && status.entered) toast('오늘 피드가 열렸어요!');
-    else if (!wasIn) toast(`입장 기준(${e2.name} ${fmt(e2.min, cur)})에 조금 모자라요`, true);
+    else if (!wasIn) toast(`입장 기준(${e2.name} ${fmtU(e2.min, e2.unit)})에 조금 모자라요`, true);
     else toast('인증 완료!');
   } catch (x) {
     err.textContent = friendly(x);
