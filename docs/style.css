@@ -38,6 +38,19 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .chip{background:rgba(255,255,255,.14);border-radius:999px;padding:4px 10px;font-size:14px;white-space:nowrap}
 .chip b{color:#ffb19f}
 .empty{font-size:14px;opacity:.85}
+.badgebtn{margin-top:10px;width:100%;background:rgba(255,255,255,.14);color:#fff;font-weight:700;font-size:15px}
+.bgrp{margin:14px 0 6px;font-size:13px;font-weight:700;color:var(--mute)}
+.brow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.brow.got{border-color:var(--fire)}
+.btop{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:15px}
+.btop b{font-weight:700}
+.btop span{color:var(--mute);font-size:13px;white-space:nowrap}
+.bar{height:8px;border-radius:99px;background:var(--line);margin:8px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--fire);border-radius:99px}
+.bnext{font-size:12px;color:var(--mute)}
+.tiers{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.tiers em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mute)}
+.tiers em.on{background:var(--fire);color:#fff;font-weight:700}
 
 .rest{margin:12px 14px 0;padding:10px 14px;border-radius:14px;background:light-dark(#eef3ff,#1a2244);font-size:14px}
 .inbox{margin:12px 14px 0;display:grid;gap:8px}

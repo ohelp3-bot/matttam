@@ -18,6 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
+let badges = null;
 const urls = {};
 const openCmt = new Set();
 let loading = false;
@@ -146,11 +147,13 @@ async function loadAll() {
   if (!me || loading) return;
   loading = true;
   try {
-    const [st, inv, fd] = await Promise.all([
+    const [st, inv, fd, bd] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
-      sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60)
+      sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
+      sb.rpc('my_badges')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
+    if (!bd.error) badges = bd.data;
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -172,7 +175,72 @@ async function loadAll() {
 /* ---------- 그리기 ---------- */
 function render() { renderMine(); renderInbox(); renderGate(); renderFeed(); }
 
+/* ---------- 배지 (기준은 시험용, 친구들과 써 보고 조정) ---------- */
+const TOTAL_TIERS = { '회': [1000, 10000, 100000], 'km': [100, 500, 1000], '분': [600, 3000, 6000], '초': [3600, 36000, 360000] };
+const DAY_TIERS = [30, 100, 365], STREAK_TIERS = [7, 30, 100], SPREAD_TIERS = [10, 50, 100];
+const SPREAD_NAMES = ['땀 씨앗', '땀 바람', '땀 태풍'];
+function bigNum(n) {
+  if (n >= 10000 && n % 10000 === 0) return (n / 10000) + '만';
+  if (n >= 1000 && n % 1000 === 0) return (n / 1000) + '천';
+  return n.toLocaleString('ko-KR');
+}
+function tierLabel(v, unit) {
+  if (unit === '분') return (v / 60) + '시간';
+  if (unit === '초') return (v / 3600) + '시간';
+  if (unit === 'km') return v.toLocaleString('ko-KR') + 'km';
+  if (unit === '일') return v + '일';
+  if (unit === '명') return v + '명';
+  return bigNum(v) + '회';
+}
+function badgeRows() {
+  if (!badges) return [];
+  const rows = [];
+  for (const t of badges.totals || []) {
+    const tiers = TOTAL_TIERS[t.unit]; if (!tiers) continue;
+    rows.push({ grp: '누적', name: '누적 ' + t.name, val: num(t.total), unit: t.unit, tiers });
+  }
+  rows.push({ grp: '꾸준함', name: '운동한 날', val: badges.days || 0, unit: '일', tiers: DAY_TIERS });
+  rows.push({ grp: '꾸준함', name: '연속 기록', val: badges.streak || 0, unit: '일', tiers: STREAK_TIERS, note: '휴식일 패스를 쓴 날도 이어져요' });
+  rows.push({ grp: '전파', name: '물들인 사람', val: badges.spread || 0, unit: '명', tiers: SPREAD_TIERS, names: SPREAD_NAMES, note: '내 인증을 보고 같은 운동을 같은 양 이상 해낸 사람' });
+  for (const r of rows) r.got = r.tiers.filter(x => r.val >= x).length;
+  return rows;
+}
+function earnedList() {
+  const out = [];
+  for (const r of badgeRows()) for (let i = 0; i < r.got; i++) out.push(r.names ? r.names[i] : `${r.name} ${tierLabel(r.tiers[i], r.unit)}`);
+  return out;
+}
+function fmtVal(v, unit) {
+  if (unit === '분') return Math.round(v) + '분';
+  if (unit === '초') return Math.round(v) + '초';
+  if (unit === 'km') return (Math.round(v * 10) / 10) + 'km';
+  if (unit === '일' || unit === '명') return v + unit;
+  return Math.round(v).toLocaleString('ko-KR') + '회';
+}
+function renderBadges() {
+  const rows = badgeRows();
+  const n = earnedList().length;
+  $('#badgeBtn').textContent = n ? `내 배지 ${n}개 보기` : '내 배지 보기';
+  let grp = '', html = '';
+  for (const r of rows) {
+    if (r.grp !== grp) { grp = r.grp; html += `<div class="bgrp">${esc(grp)}</div>`; }
+    const next = r.tiers[r.got], prev = r.got ? r.tiers[r.got - 1] : 0;
+    const pct = next ? Math.max(0, Math.min(100, ((r.val - prev) / (next - prev)) * 100)) : 100;
+    html += `<div class="brow ${r.got ? 'got' : ''}">
+      <div class="btop"><b>${esc(r.name)}</b><span>${esc(fmtVal(r.val, r.unit))}</span></div>
+      <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="bnext">${next ? `다음 배지까지 ${esc(fmtVal(next - r.val, r.unit))}` : '모든 단계를 받았어요'}${r.note ? ' · ' + esc(r.note) : ''}</div>
+      <div class="tiers">${r.tiers.map((x, i) => `<em class="${i < r.got ? 'on' : ''}">${esc(r.names ? r.names[i] : tierLabel(x, r.unit))}</em>`).join('')}</div>
+    </div>`;
+  }
+  $('#blist').innerHTML = html || '<p class="hint">불러오는 중…</p>';
+}
+$('#badgeBtn').addEventListener('click', () => { renderBadges(); $('#bsheet').classList.add('open'); });
+$('#bclose').addEventListener('click', () => $('#bsheet').classList.remove('open'));
+$('#bsheet').addEventListener('click', e => { if (e.target.id === 'bsheet') $('#bsheet').classList.remove('open'); });
+
 function renderMine() {
+  renderBadges();
   $('#pts').textContent = (status.points || 0) + 'P';
   const t = status.today || {}, ks = Object.keys(t);
   $('#mine').innerHTML = ks.length
@@ -341,7 +409,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -403,10 +471,12 @@ $('#form').addEventListener('submit', async e => {
     unwrap(await sb.from('workouts').insert({ exercise: code, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
     path = null;
     closeSheet();
-    const beforePts = status.points || 0;
+    const beforePts = status.points || 0, beforeB = new Set(earnedList());
     await loadAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
+    const newB = earnedList().filter(x => !beforeB.has(x));
+    if (newB.length) toast(`새 배지! ${newB.join(', ')}`);
+    else if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
     else if (!wasIn && status.entered) toast('오늘 피드가 열렸어요!');
     else if (!wasIn) toast(`입장 기준(${e2.name} ${fmtU(e2.min, e2.unit)})에 조금 모자라요`, true);
     else toast('인증 완료!');

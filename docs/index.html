@@ -61,6 +61,7 @@
     <section class="mine">
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
       <div class="chips" id="mine"></div>
+      <button class="badgebtn" id="badgeBtn" type="button">내 배지 보기</button>
     </section>
 
     <div id="restNote"></div>
@@ -130,6 +131,16 @@
     <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
     <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
   </form>
+</div>
+
+<!-- 나의 배지 -->
+<div class="sheet" id="bsheet" role="dialog" aria-modal="true" aria-labelledby="bT">
+  <div class="panel">
+    <h2 id="bT">나의 배지</h2>
+    <p class="hint">운동한 기록이 쌓이면 자동으로 받아요. 기록 배지(한 번에 해낸 기록)는 곧 열려요.</p>
+    <div id="blist"></div>
+    <div class="btns"><button type="button" class="no" id="bclose">닫기</button></div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status"></div>
