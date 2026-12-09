@@ -205,6 +205,7 @@ const NOTICES = [
     '<b>축하 카드</b> · 친구가 기록을 세우면 피드에 축하 카드가 떠요.' ] },
 ];
 const NEWS_SEEN = 'matttam_news_seen';
+let newsAuto = false;
 const newsSeen = () => { try { return +localStorage.getItem(NEWS_SEEN) || 0; } catch (_) { return 0; } };
 function renderNews() {
   const unread = NOTICES.filter(n => n.id > newsSeen());
@@ -213,6 +214,8 @@ function renderNews() {
   bar.innerHTML = me && unread.length
     ? `<button type="button" class="pbar nbar" id="newsOpen"><p><b>📢 새 소식 · ${esc(unread[0].title)}</b><small>눌러서 자세히 보기${unread.length > 1 ? ` (새 공지 ${unread.length}개)` : ''}</small></p></button>`
     : '';
+  // 안 읽은 공지는 앱을 열 때 한 번 팝업으로 (다른 창이 열려 있으면 다음 기회에)
+  if (me && unread.length && !newsAuto && !document.querySelector('.sheet.open')) { newsAuto = true; openNews(); }
 }
 function openNews() {
   const seen = newsSeen();
