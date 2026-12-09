@@ -38,6 +38,25 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .chip{background:rgba(255,255,255,.14);border-radius:999px;padding:4px 10px;font-size:14px;white-space:nowrap}
 .chip b{color:#ffb19f}
 .empty{font-size:14px;opacity:.85}
+.streak{display:inline-block;background:var(--fire);color:#fff;font-weight:700;border-radius:999px;padding:3px 12px;font-size:15px;margin:0 0 10px}
+.streak small{font-weight:500;opacity:.9;font-size:13px}
+.buddy{margin:12px 14px 0}
+.bud{background:var(--card);border:2px solid var(--navy);border-radius:18px;padding:14px}
+.bud.both{border-color:var(--ok)}
+.bud h3{margin:0;font-size:16px}
+.bud .bs{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-size:26px;color:var(--fire);line-height:1.2;margin:4px 0}
+.bud p{margin:4px 0 0;font-size:14px;color:var(--mute)}
+.bud .duo{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.bud .duo span{font-size:13px;border-radius:99px;padding:3px 10px;background:var(--soft);color:var(--mute)}
+.bud .duo span.ok{background:var(--ok);color:#fff;font-weight:700}
+.bud .row2{display:flex;gap:8px;margin-top:10px}
+.bud .row2 button{flex:1}
+.bud .end{display:block;margin:8px 0 0 auto}
+.yreq{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.yreq button{min-height:40px;padding:0 14px}
+.celebrate{text-align:center;padding-top:30px}
+.cnum{font-size:56px;color:var(--fire);margin:0;line-height:1.1}
+.cmsg{font-size:16px;margin:10px 0 20px}
 .badgebtn{margin-top:10px;width:100%;background:rgba(255,255,255,.14);color:#fff;font-weight:700;font-size:15px}
 .bgrp{margin:14px 0 6px;font-size:13px;font-weight:700;color:var(--mute)}
 .brow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}

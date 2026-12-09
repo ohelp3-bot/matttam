@@ -60,11 +60,13 @@
   <div id="main" hidden>
     <section class="mine">
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
+      <div class="streak" id="streak"></div>
       <div class="chips" id="mine"></div>
       <button class="badgebtn" id="badgeBtn" type="button">내 배지 보기</button>
     </section>
 
     <div id="restNote"></div>
+    <section class="buddy" id="buddy" aria-label="땀 짝꿍"></section>
     <section class="inbox" id="inbox" aria-label="받은 초대"></section>
 
     <div class="bar">
@@ -131,6 +133,28 @@
     <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
     <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
   </form>
+</div>
+
+<!-- 땀 짝꿍 찾기 -->
+<div class="sheet" id="ysheet" role="dialog" aria-modal="true" aria-labelledby="yT">
+  <div class="panel">
+    <h2 id="yT">땀 짝꿍 맺기</h2>
+    <p class="hint">짝꿍은 한 명만 맺을 수 있어요. 둘 다 인증한 날만 "함께 연속"이 쌓여요. 상대가 수락하면 시작돼요.</p>
+    <label for="ysearch">친구 닉네임 찾기</label>
+    <input id="ysearch" type="text" maxlength="12" placeholder="닉네임 앞글자를 입력" autocomplete="off">
+    <div class="fl" id="ylist"></div>
+    <div class="err" id="yerr" aria-live="polite"></div>
+    <div class="btns"><button type="button" class="no" id="yclose">닫기</button></div>
+  </div>
+</div>
+
+<!-- 연속 기록 축하 -->
+<div class="sheet" id="csheet" role="dialog" aria-modal="true" aria-labelledby="cT">
+  <div class="panel celebrate">
+    <p class="cnum big" id="cT"></p>
+    <p class="cmsg" id="cmsg"></p>
+    <button type="button" class="go wide" id="cclose">계속 이어가기</button>
+  </div>
 </div>
 
 <!-- 나의 배지 -->

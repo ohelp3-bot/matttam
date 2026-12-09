@@ -18,10 +18,10 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let badges = null;
+let badges = null, buddy = null;
 const urls = {};
 const openCmt = new Set();
-let loading = false;
+let loading = false, pending = false;
 
 /* ---------- 도우미 ---------- */
 const num = a => Number(a);
@@ -144,16 +144,20 @@ async function loadExercises() {
 }
 
 async function loadAll() {
-  if (!me || loading) return;
+  if (!me) return;
+  if (loading) { pending = true; while (loading) await new Promise(r => setTimeout(r, 50)); return; }
   loading = true;
+  do {
+  pending = false;
   try {
-    const [st, inv, fd, bd] = await Promise.all([
+    const [st, inv, fd, bd, bu] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges')
+      sb.rpc('my_badges'), sb.rpc('my_buddy')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
+    if (!bu.error) buddy = bu.data;
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -168,8 +172,9 @@ async function loadAll() {
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
   } catch (x) { toast(friendly(x), true); }
+  try { render(); } catch (x) { console.error(x); }
+  } while (pending && me);
   loading = false;
-  render();
 }
 
 /* ---------- 그리기 ---------- */
@@ -239,8 +244,91 @@ $('#badgeBtn').addEventListener('click', () => { renderBadges(); $('#bsheet').cl
 $('#bclose').addEventListener('click', () => $('#bsheet').classList.remove('open'));
 $('#bsheet').addEventListener('click', e => { if (e.target.id === 'bsheet') $('#bsheet').classList.remove('open'); });
 
+/* ---------- 연속 기록 ---------- */
+const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
+const doneToday = () => Object.keys(status.today || {}).length > 0 || !!status.rested;
+function renderStreak() {
+  const s = badges ? (badges.streak || 0) : 0;
+  $('#streak').innerHTML = s
+    ? (doneToday() ? `연속 ${s}일째` : `연속 ${s}일 <small>· 오늘 인증하면 ${s + 1}일째</small>`)
+    : '<small>오늘 인증하면 연속 1일째 시작</small>';
+}
+function celebrate(n) {
+  $('#cT').textContent = `${n}일 연속!`;
+  $('#cmsg').textContent = n >= 7 ? `${n}일 동안 하루도 빠지지 않았어요. 이 땀이 주변으로 번지고 있어요.` : `${n}일째 이어지고 있어요. 일주일까지 가 봐요!`;
+  $('#csheet').classList.add('open');
+}
+$('#cclose').addEventListener('click', () => $('#csheet').classList.remove('open'));
+
+/* ---------- 땀 짝꿍 ---------- */
+function renderBuddy() {
+  const el = $('#buddy');
+  if (!buddy) { el.innerHTML = ''; return; }
+  const a = buddy.active;
+  if (a) {
+    const both = a.me_today && a.them_today;
+    const msg = both ? '오늘 둘 다 했어요! 함께 연속이 이어져요.'
+      : a.them_today ? `${a.nickname}님은 오늘 했어요. 이제 나만 하면 돼요.`
+      : a.me_today ? `나는 했어요. ${a.nickname}님을 기다리는 중이에요.`
+      : '오늘은 둘 다 아직이에요.';
+    el.innerHTML = `<div class="bud ${both ? 'both' : ''}">
+      <h3>땀 짝꿍 · ${esc(a.nickname)}</h3>
+      <div class="bs">함께 연속 ${a.streak}일</div>
+      <p>${esc(msg)}</p>
+      <div class="duo"><span class="${a.me_today ? 'ok' : ''}">나 ${a.me_today ? '완료' : '아직'}</span><span class="${a.them_today ? 'ok' : ''}">${esc(a.nickname)} ${a.them_today ? '완료' : '아직'}</span></div>
+      <button class="link end" data-bend="${a.id}">짝꿍 그만하기</button>
+    </div>`;
+    return;
+  }
+  const inc = buddy.incoming || [], out = buddy.outgoing || [];
+  el.innerHTML = `<div class="bud">
+    <h3>땀 짝꿍</h3>
+    <p>친구 한 명과 짝을 맺으면, 둘 다 인증한 날만 "함께 연속"이 쌓여요.</p>
+    ${inc.map(x => `<div class="yreq"><span><b>${esc(x.nickname)}</b>님이 짝꿍 신청</span><span><button class="go" data-bacc="${x.id}">수락</button> <button class="no" data-brem="${x.id}">거절</button></span></div>`).join('')}
+    ${out.map(x => `<div class="yreq"><span>${esc(x.nickname)}님에게 신청함</span><button class="no" data-brem="${x.id}">취소</button></div>`).join('')}
+    <div class="row2"><button class="go" id="bopen">짝꿍 맺기</button></div>
+  </div>`;
+}
+$('#buddy').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  try {
+    if (t.id === 'bopen') { $('#ysearch').value = ''; $('#ylist').innerHTML = ''; $('#yerr').textContent = ''; $('#ysheet').classList.add('open'); return; }
+    if (t.dataset.bacc) { t.disabled = true; unwrap(await sb.rpc('buddy_accept', { p_id: +t.dataset.bacc })); toast('땀 짝꿍이 됐어요! 오늘부터 함께 연속을 쌓아요'); }
+    else if (t.dataset.brem) { t.disabled = true; unwrap(await sb.rpc('buddy_remove', { p_id: +t.dataset.brem })); }
+    else if (t.dataset.bend) {
+      if (!window.confirm('짝꿍을 그만할까요? 함께 연속 기록도 사라져요.')) return;
+      unwrap(await sb.rpc('buddy_remove', { p_id: +t.dataset.bend })); toast('짝꿍을 그만했어요');
+    }
+    await loadAll();
+  } catch (x) { toast(friendly(x), true); await loadAll(); }
+});
+const closeY = () => $('#ysheet').classList.remove('open');
+$('#yclose').addEventListener('click', closeY);
+$('#ysheet').addEventListener('click', e => { if (e.target.id === 'ysheet') closeY(); });
+let yTimer;
+$('#ysearch').addEventListener('input', () => {
+  clearTimeout(yTimer);
+  const q = $('#ysearch').value.trim();
+  yTimer = setTimeout(async () => {
+    if (!q) { $('#ylist').innerHTML = ''; return; }
+    try {
+      const like = q.replace(/[\\%_]/g, m => '\\' + m) + '%';
+      const rows = unwrap(await sb.from('profiles').select('id,nickname').ilike('nickname', like).neq('id', me.id).limit(8)) || [];
+      $('#ylist').innerHTML = rows.map(r => `<div class="yreq"><span>${esc(r.nickname)}</span><button class="go" data-req="${esc(r.nickname)}">신청</button></div>`).join('') || '<small class="msg">그 닉네임으로 시작하는 친구가 없어요.</small>';
+    } catch (x) { $('#yerr').textContent = friendly(x); }
+  }, 300);
+});
+$('#ylist').addEventListener('click', async e => {
+  const b = e.target.closest('[data-req]'); if (!b) return;
+  b.disabled = true; $('#yerr').textContent = '';
+  try { unwrap(await sb.rpc('buddy_request', { p_nick: b.dataset.req })); toast(`${b.dataset.req}님에게 짝꿍 신청을 보냈어요`); closeY(); await loadAll(); }
+  catch (x) { $('#yerr').textContent = friendly(x); b.disabled = false; }
+});
+
 function renderMine() {
   renderBadges();
+  renderStreak();
+  renderBuddy();
   $('#pts').textContent = (status.points || 0) + 'P';
   const t = status.today || {}, ks = Object.keys(t);
   $('#mine').innerHTML = ks.length
@@ -409,7 +497,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -471,10 +559,12 @@ $('#form').addEventListener('submit', async e => {
     unwrap(await sb.from('workouts').insert({ exercise: code, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
     path = null;
     closeSheet();
-    const beforePts = status.points || 0, beforeB = new Set(earnedList());
+    const beforePts = status.points || 0, beforeB = new Set(earnedList()), beforeS = badges ? badges.streak || 0 : 0;
     await loadAll();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const newB = earnedList().filter(x => !beforeB.has(x));
+    const afterS = badges ? badges.streak || 0 : 0;
+    if (afterS > beforeS && MILESTONES.includes(afterS)) celebrate(afterS);
     if (newB.length) toast(`새 배지! ${newB.join(', ')}`);
     else if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
     else if (!wasIn && status.entered) toast('오늘 피드가 열렸어요!');
