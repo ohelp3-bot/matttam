@@ -826,11 +826,19 @@ function renderProfile() {
         <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>
+    ${introHtml(d)}
     <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
     <div class="pfl"><button class="link" data-plist="followers"><b>${d.followers ?? 0}</b> 팔로워</button><button class="link" data-plist="following"><b>${d.following ?? 0}</b> 팔로잉</button>
       ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}
       ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}</div>
     ${hlHtml(d)}`;
+  if (prof.list === 'intro') {
+    show($('#pGrid'), false);
+    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">내 운동 한 줄 소개</h3>
+      <p class="hint">친구들에게 보여 줄 나의 운동 이야기 (60자). 주력 운동은 인증 기록으로 자동으로 정해져요.</p>
+      <div class="crow"><input id="introIn" type="text" maxlength="60" value="${esc(d.intro || '')}" placeholder="예: 아침 6시 푸시업 100개가 내 루틴" aria-label="한 줄 소개"><button class="go" data-introsave="1">저장</button></div>`;
+    return;
+  }
   if (prof.list === 'duel') {
     show($('#pGrid'), false);
     $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">${esc(d.nickname)}님에게 1:1 대결</h3>
@@ -859,6 +867,13 @@ function renderProfile() {
     return `<button class="pcell" data-pshow="${x.id}" aria-label="${esc(exName(x.exercise))} ${esc(fmt(x.amount, x.exercise))} 인증 보기">${m}<span>${esc(fmt(x.amount, x.exercise))}<small>${esc(exName(x.exercise))}</small></span></button>`;
   }).join('') : `<p class="hint pempty">${d.me ? '아직 올린 인증이 없어요. 첫 인증을 올려 보세요!' : '아직 올린 인증이 없어요.'}</p>`;
 }
+function introHtml(d) {
+  const top = d.top || [];
+  const intro = d.intro ? `<p class="pintro">“${esc(d.intro)}”</p>` : d.me ? '' : '';
+  const edit = d.me ? `<button class="link pedit" data-introedit="1">${d.intro ? '소개 고치기' : '+ 내 운동 한 줄 소개 쓰기'}</button>` : '';
+  const chips = top.length ? `<div class="ptop"><b>주력 운동</b>${top.map(t => `<div class="ptc"><span>${esc(exName(t.exercise))}</span><small>${num(t.days)}일 · 누적 ${esc(fmt(t.total, t.exercise))} · 최고 ${esc(fmt(t.best, t.exercise))}</small>${d.me ? '' : `<button class="go sm" data-withme="${esc(t.exercise)}">나랑 같이 해요</button>`}</div>`).join('')}</div>` : '';
+  return intro + edit + chips;
+}
 function hlHtml(d) {
   const hs = d.highlights || [], got = new Set(hs.map(h => h.n));
   const next = MILESTONES.find(n => !got.has(n));
@@ -871,6 +886,14 @@ function hlHtml(d) {
 }
 $('#pHead').addEventListener('click', async e => {
   if (e.target.closest('[data-pdiff]')) { openDiff(); return; }
+  if (e.target.closest('[data-introedit]') && prof.data) { prof.list = 'intro'; prof.detail = null; renderProfile(); $('#introIn')?.focus(); return; }
+  const wm = e.target.closest('[data-withme]');
+  if (wm && prof.data) {
+    const t = (prof.data.top || []).find(x => x.exercise === wm.dataset.withme), nick = prof.data.nickname;
+    closeProfile();
+    openSheet(t.exercise, null, `${nick}님의 주력 운동이에요. 최고 기록 ${fmt(t.best, t.exercise)} · 같은 양 이상 하면 ${nick}님 글에 응원할 수 있어요.`);
+    return;
+  }
   if (e.target.closest('[data-pduel]') && prof.data) { prof.list = 'duel'; prof.detail = null; renderProfile(); return; }
   const pl = e.target.closest('[data-plist]');
   if (pl && prof.data) { prof.list = pl.dataset.plist; prof.detail = null; prof.rows = []; $('#pDetail').innerHTML = '<p class="hint">불러오는 중…</p>'; await loadProfile(); return; }
@@ -897,6 +920,11 @@ $('#pGrid').addEventListener('click', async e => {
 });
 $('#pDetail').addEventListener('click', e => {
   if (e.target.closest('#pBack')) { prof.detail = null; prof.list = null; renderProfile(); return; }
+  if (e.target.closest('[data-introsave]')) {
+    const b = e.target.closest('[data-introsave]'); b.disabled = true;
+    sb.rpc('set_intro', { p_text: $('#introIn').value }).then(r => { unwrap(r); toast('소개를 저장했어요'); prof.list = null; loadProfile(); }).catch(x => { toast(friendly(x), true); b.disabled = false; });
+    return;
+  }
   const dg = e.target.closest('[data-pdgo]');
   if (dg) {
     dg.disabled = true;
