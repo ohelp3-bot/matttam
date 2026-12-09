@@ -181,7 +181,7 @@ async function loadAll() {
 }
 
 /* ---------- 그리기 ---------- */
-function render() { renderMine(); renderInbox(); renderGate(); renderFeed(); }
+function render() { renderMine(); renderInbox(); renderGate(); renderFeed(); if (profOpen()) loadProfile(); }
 
 /* ---------- 배지 (기준은 시험용, 친구들과 써 보고 조정) ---------- */
 const TOTAL_TIERS = { '회': [1000, 10000, 100000], 'km': [100, 500, 1000], '분': [600, 3000, 6000], '초': [3600, 36000, 360000] };
@@ -484,12 +484,14 @@ function media(p) {
 
 function renderFeed() {
   if (!posts.length) { $('#feed').innerHTML = status.entered ? '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>' : ''; return; }
-  $('#feed').innerHTML = posts.map(p => {
+  $('#feed').innerHTML = posts.map(postHtml).join('');
+}
+function postHtml(p) {
     const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
     return `<article class="post">
-      <div class="ph"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
-        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}</b><small>${esc(ago(p.created_at))}</small></div>
+      <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
+        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
       <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div></div>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
@@ -505,15 +507,90 @@ function renderFeed() {
       ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
       ${ok && openCmt.has(p.id) ? `<form class="cform" data-form="${p.id}"><input type="text" maxlength="200" placeholder="같은 땀을 흘린 사람으로서 한마디" aria-label="댓글"><button>등록</button></form>` : ''}
     </article>`;
-  }).join('');
 }
 
-/* ---------- 피드 동작 ---------- */
-$('#feed').addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t || t.disabled) return;
-  const find = v => posts.find(p => String(p.id) === String(v));
+/* ---------- 프로필 (내 피드) ---------- */
+const prof = { uid: null, data: null, posts: [], detail: null, err: '' };
+const profOpen = () => $('#psheet').classList.contains('open');
+function openProfile(uid) {
+  closeSheet(); closeInv();
+  Object.assign(prof, { uid, data: null, posts: [], detail: null, err: '' });
+  $('#pHead').innerHTML = '<p class="hint">불러오는 중…</p>'; $('#pGrid').innerHTML = ''; $('#pDetail').innerHTML = '';
+  $('#psheet').classList.add('open');
+  loadProfile();
+}
+function closeProfile() { $('#psheet').classList.remove('open'); prof.uid = null; }
+async function loadProfile() {
+  const uid = prof.uid; if (!uid) return;
   try {
-    if (t.dataset.like) {
+    const [pf, ps] = await Promise.all([
+      sb.rpc('profile_of', { p_user: uid }),
+      sb.from('feed').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(60)
+    ]);
+    if (prof.uid !== uid) return;
+    prof.data = unwrap(pf); prof.posts = unwrap(ps) || []; prof.err = '';
+    const need = [...new Set(prof.posts.map(p => p.media_path))].filter(p => !urls[p] || urls[p].exp < Date.now());
+    if (need.length) {
+      const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
+      for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
+    }
+    if (prof.detail) {
+      const cm = unwrap(await sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').eq('workout_id', prof.detail).order('created_at')) || [];
+      comments[prof.detail] = cm;
+    }
+  } catch (x) { prof.err = friendly(x); }
+  renderProfile();
+}
+function renderProfile() {
+  if (!profOpen()) return;
+  if (prof.err) { $('#pHead').innerHTML = `<p class="err">${esc(prof.err)}</p>`; $('#pGrid').innerHTML = ''; $('#pDetail').innerHTML = ''; return; }
+  const d = prof.data; if (!d) return;
+  const si = stageOf(d.score ?? 50);
+  const joined = new Date(d.joined);
+  $('#pHead').innerHTML = `<div class="phd">
+      <div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>
+      <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}</h2>
+        <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
+        <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
+    </div>
+    <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>`;
+  const p = prof.detail ? prof.posts.find(x => String(x.id) === String(prof.detail)) : null;
+  if (p) {
+    show($('#pGrid'), false);
+    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button>${postHtml(p)}`;
+    return;
+  }
+  prof.detail = null; $('#pDetail').innerHTML = ''; show($('#pGrid'), true);
+  $('#pGrid').innerHTML = prof.posts.length ? prof.posts.map(x => {
+    const u = urls[x.media_path]?.url;
+    const m = !u ? '' : x.media_type === 'video' ? `<video src="${esc(u)}#t=0.1" muted playsinline preload="metadata"></video><i class="pvid" aria-hidden="true">▶</i>` : `<img src="${esc(u)}" alt="" loading="lazy">`;
+    return `<button class="pcell" data-pshow="${x.id}" aria-label="${esc(exName(x.exercise))} ${esc(fmt(x.amount, x.exercise))} 인증 보기">${m}<span>${esc(fmt(x.amount, x.exercise))}<small>${esc(exName(x.exercise))}</small></span></button>`;
+  }).join('') : `<p class="hint pempty">${d.me ? '아직 올린 인증이 없어요. 첫 인증을 올려 보세요!' : '아직 올린 인증이 없어요.'}</p>`;
+}
+$('#pGrid').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pshow]'); if (!b) return;
+  prof.detail = b.dataset.pshow; renderProfile();
+  $('#psheet .panel').scrollTop = 0;
+  await loadProfile();
+});
+$('#pDetail').addEventListener('click', e => {
+  if (e.target.closest('#pBack')) { prof.detail = null; renderProfile(); return; }
+  feedClick(e);
+});
+$('#pDetail').addEventListener('submit', feedSubmit);
+$('#pClose').addEventListener('click', closeProfile);
+$('#psheet').addEventListener('click', e => { if (e.target.id === 'psheet') closeProfile(); });
+$('#meName').addEventListener('click', () => me && openProfile(me.id));
+$('#profBtn').addEventListener('click', () => me && openProfile(me.id));
+
+/* ---------- 피드 동작 ---------- */
+async function feedClick(e) {
+  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  const find = v => posts.find(p => String(p.id) === String(v)) || prof.posts.find(p => String(p.id) === String(v));
+  try {
+    if (t.dataset.profile) {
+      openProfile(t.dataset.profile); return;
+    } else if (t.dataset.like) {
       const p = find(t.dataset.like); t.disabled = true;
       if (p.liked) unwrap(await sb.from('likes').delete().eq('workout_id', p.id).eq('user_id', me.id));
       else unwrap(await sb.from('likes').insert({ workout_id: p.id }));
@@ -522,30 +599,32 @@ $('#feed').addEventListener('click', async e => {
       const id = +t.dataset.cmt; openCmt.has(id) ? openCmt.delete(id) : openCmt.add(id); render();
       document.querySelector(`[data-form="${id}"] input`)?.focus();
     } else if (t.dataset.unlock) {
-      const p = find(t.dataset.unlock);
+      const p = find(t.dataset.unlock); closeProfile();
       openSheet(p.exercise, p.amount, `${p.nickname}님 글에 반응하려면 ${exName(p.exercise)} ${fmt(p.amount, p.exercise)} 이상 인증해야 해요.`, p.id);
     } else if (t.dataset.together) {
-      const p = find(t.dataset.together);
+      const p = find(t.dataset.together); closeProfile();
       openWorkout({ ex: p.exercise, info: EX[p.exercise], goal: p.amount, insp: p.id, friend: urls[p.media_path]?.url, friendName: p.nickname });
     } else if (t.dataset.invite) {
-      openInvite(find(t.dataset.invite));
+      const p = find(t.dataset.invite); closeProfile(); openInvite(p);
     } else if (t.dataset.del) {
       const p = find(t.dataset.del);
       if (!window.confirm('이 인증을 삭제할까요? 사진·영상도 함께 지워져요.')) return;
       unwrap(await sb.from('workouts').delete().eq('id', p.id));
       await sb.storage.from('proofs').remove([p.media_path]);
-      toast('삭제했어요'); await loadAll();
+      prof.detail = null; toast('삭제했어요'); await loadAll();
     }
   } catch (x) { toast(friendly(x), true); await loadAll(); }
-});
-$('#feed').addEventListener('submit', async e => {
+}
+$('#feed').addEventListener('click', feedClick);
+async function feedSubmit(e) {
   e.preventDefault();
   const f = e.target.closest('[data-form]'); if (!f) return;
   const inp = f.querySelector('input'), body = inp.value.trim(); if (!body) return;
   f.querySelector('button').disabled = true;
   try { unwrap(await sb.from('comments').insert({ workout_id: +f.dataset.form, body })); await loadAll(); document.querySelector(`[data-form="${f.dataset.form}"] input`)?.focus(); }
   catch (x) { toast(friendly(x), true); f.querySelector('button').disabled = false; }
-});
+}
+$('#feed').addEventListener('submit', feedSubmit);
 $('#inbox').addEventListener('click', e => {
   const b = e.target.closest('[data-accept]'); if (!b) return;
   const v = inbox.find(x => String(x.id) === b.dataset.accept);
@@ -617,7 +696,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeProfile(); } });
 
 function videoSeconds(f) {
   return new Promise(res => {

@@ -24,7 +24,7 @@
       <p>가까이하면 물든다. 운동도 그렇게 번진다.</p>
     </div>
     <div class="who" id="who" hidden>
-      <b id="meName"></b>
+      <button class="link me" id="meName" aria-label="내 프로필 보기"></button>
       <button class="link" id="logout">로그아웃</button>
     </div>
   </header>
@@ -62,7 +62,7 @@
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
       <div class="streak" id="streak"></div>
       <div class="chips" id="mine"></div>
-      <button class="badgebtn" id="badgeBtn" type="button">내 배지 보기</button>
+      <div class="mbtns"><button class="badgebtn" id="profBtn" type="button">내 프로필·피드</button><button class="badgebtn" id="badgeBtn" type="button">내 배지 보기</button></div>
     </section>
 
     <div id="restNote"></div>
@@ -136,6 +136,16 @@
     <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
     <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
   </form>
+</div>
+
+<!-- 프로필 -->
+<div class="sheet" id="psheet" role="dialog" aria-modal="true" aria-label="프로필">
+  <div class="panel ppanel">
+    <div id="pHead"></div>
+    <div class="pgrid" id="pGrid"></div>
+    <div id="pDetail"></div>
+    <div class="btns"><button type="button" class="no" id="pClose">닫기</button></div>
+  </div>
 </div>
 
 <!-- 같이 운동하기 -->
