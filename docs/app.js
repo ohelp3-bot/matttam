@@ -18,6 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
+let cheers = [];
 let badges = null, buddy = null, crew = undefined, cond = null;
 const urls = {};
 const openCmt = new Set();
@@ -151,16 +152,17 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu, cw, cd] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw, cd, ch] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
     if (!bu.error) buddy = bu.data;
     if (!cw.error) crew = cw.data;
     if (!cd.error) cond = cd.data;
+    cheers = ch.error ? [] : ch.data || [];
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -483,9 +485,29 @@ function media(p) {
 }
 
 function renderFeed() {
-  if (!posts.length) { $('#feed').innerHTML = status.entered ? '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>' : ''; return; }
-  $('#feed').innerHTML = posts.map(postHtml).join('');
+  const top = cheerHtml();
+  if (!posts.length) { $('#feed').innerHTML = top + (status.entered ? '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>' : ''); return; }
+  $('#feed').innerHTML = top + posts.map(postHtml).join('');
 }
+/* ---------- 축하 카드 (오늘·어제 연속 기록 달성) ---------- */
+const CHEER_KEY = 'matttam_cheer_seen';
+function cheerSeen() { try { return new Set(JSON.parse(localStorage.getItem(CHEER_KEY) || '[]')); } catch (_) { return new Set(); } }
+function cheerHide(k) {
+  const s = cheerSeen(); s.add(k);
+  try { localStorage.setItem(CHEER_KEY, JSON.stringify([...s].slice(-200))); } catch (_) {}
+}
+function cheerHtml() {
+  const seen = cheerSeen();
+  return cheers.filter(c => !seen.has(c.user_id + ':' + c.n + ':' + c.day)).map(c => {
+    const when = c.day === kstDay() ? '오늘' : '어제', k = c.user_id + ':' + c.n + ':' + c.day;
+    const msg = c.me ? `축하해요! ${when} <b>${c.n}일 연속</b>을 달성했어요`
+                     : `<b>${esc(c.nickname)}</b>님이 ${when} <b>${c.n}일 연속</b>을 달성했어요`;
+    return `<div class="cheer" role="status"><i aria-hidden="true">🔥<b>${c.n}</b></i>
+      <p>${msg}<small>${c.me ? '프로필에 하이라이트가 생겼어요' : '나도 같이 이어 가 볼까요?'}</small></p>
+      <div class="cbtns"><button class="link" data-profile="${c.user_id}">${c.me ? '내 하이라이트' : '프로필 보기'}</button><button class="link cx" data-cheerx="${esc(k)}" aria-label="축하 카드 닫기">닫기</button></div></div>`;
+  }).join('');
+}
+function kstDay() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
 function postHtml(p) {
     const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
@@ -608,7 +630,9 @@ async function feedClick(e) {
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   const find = v => posts.find(p => String(p.id) === String(v)) || prof.posts.find(p => String(p.id) === String(v));
   try {
-    if (t.dataset.profile) {
+    if (t.dataset.cheerx) {
+      cheerHide(t.dataset.cheerx); renderFeed(); return;
+    } else if (t.dataset.profile) {
       openProfile(t.dataset.profile); return;
     } else if (t.dataset.like) {
       const p = find(t.dataset.like); t.disabled = true;
