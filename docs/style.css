@@ -79,6 +79,30 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pvid{position:absolute;right:6px;top:4px;color:#fff;font-style:normal;font-size:14px;text-shadow:0 1px 3px #000}
 .pempty{grid-column:1/-1;text-align:center;padding:30px 0}
 #pDetail .post{margin:8px -18px 0}
+.upm{color:var(--fire);font-size:11px;font-weight:700}
+.dmult{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.drow{display:grid;grid-template-columns:1fr 110px 28px;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.drow span{font-weight:700}
+.drow small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.drow input{margin:0;min-height:44px;text-align:right}
+.drow b{font-weight:400;color:var(--mute)}
+.ftabs{display:flex;gap:6px;margin:0 0 2px}
+.ftabs button{flex:1;min-height:40px;border-radius:12px;background:var(--card);color:var(--mute);border:1px solid var(--line);font-weight:700}
+.ftabs button.on{color:var(--ink);border-color:var(--fire)}
+.fhead{font-size:13px;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:10px 12px}
+.pfl{display:flex;align-items:center;gap:8px;margin:-4px 0 12px}
+.pfl .link{color:var(--ink);text-decoration:none;padding:0 6px}
+.pfl .pfbtn{margin-left:auto;min-height:38px;padding:0 16px;border-radius:12px}
+.plh{margin:6px 0 8px;font-size:17px}
+.pname{color:var(--ink);text-decoration:none;font-weight:700;padding:0}
+#fsearch{width:100%;margin:0 0 6px}
+.mbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--fire);color:#fff;font-style:normal;font-size:11px;padding:0 5px;margin-left:2px}
+.msg1{border-bottom:1px solid var(--line);padding:10px 0}
+.msg1.new{background:linear-gradient(90deg,rgba(255,77,46,.08),transparent)}
+.msg1 .mh{display:flex;justify-content:space-between;align-items:center}
+.msg1 .mh small{color:var(--mute)}
+.msg1 p{margin:4px 0;font-size:15px}
+.msg1 .mo{font-size:12px;color:var(--mute)}
 .alias{margin:2px 0 0;font-size:12px;color:var(--fire)}
 .bat{margin-top:12px;padding:12px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
 .bat.hot{border-color:rgba(255,77,46,.5)}

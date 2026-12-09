@@ -62,7 +62,7 @@
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
       <div class="streak" id="streak"></div>
       <div class="chips" id="mine"></div>
-      <div class="mbtns"><button class="badgebtn" id="profBtn" type="button">내 프로필·피드</button><button class="badgebtn" id="badgeBtn" type="button">내 배지 보기</button></div>
+      <div class="mbtns"><button class="badgebtn" id="profBtn" type="button">내 프로필·피드</button><button class="badgebtn" id="msgBtn" type="button">땀 메시지</button><button class="badgebtn" id="badgeBtn" type="button">내 배지</button></div>
     </section>
 
     <div id="restNote"></div>
@@ -83,6 +83,7 @@
         <ul id="gateList"></ul>
         <button class="go wide" id="gEnter">가볍게 인증하고 입장하기</button>
         <button class="no wide" id="gRest"></button>
+        <button class="link wide" id="diffBtn" type="button">내 입장 난이도 올리기</button>
       </div>
       <div class="ghost" id="ghost" aria-hidden="true"></div>
       <main class="feed" id="feed"></main>
@@ -136,6 +137,28 @@
     <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
     <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
   </form>
+</div>
+
+<!-- 내 입장 난이도 -->
+<div class="sheet" id="dsheet" role="dialog" aria-modal="true" aria-labelledby="dT">
+  <div class="panel">
+    <h2 id="dT">내 입장 난이도</h2>
+    <p class="hint">오늘의 피드는 땀으로 열려요. 지금 기준이 가장 쉬운 단계이고, 나에게 맞게 얼마든지 올릴 수 있어요. 저장하면 바로 적용돼요 (휴식일 패스는 그대로).</p>
+    <div class="dmult"><button type="button" class="chip" data-mult="1">기본</button><button type="button" class="chip" data-mult="1.5">1.5배</button><button type="button" class="chip" data-mult="2">2배</button><button type="button" class="chip" data-mult="3">3배</button></div>
+    <div id="dlist"></div>
+    <p class="err" id="derr" role="alert"></p>
+    <div class="btns"><button type="button" class="no" id="dclose">닫기</button><button type="button" class="go" id="dsave">저장</button></div>
+  </div>
+</div>
+
+<!-- 땀 메시지 -->
+<div class="sheet" id="msheet" role="dialog" aria-modal="true" aria-labelledby="mT">
+  <div class="panel">
+    <h2 id="mT">받은 땀 메시지</h2>
+    <p class="hint">내 운동을 같은 양 이상 해낸 사람만 보낼 수 있어요. 메시지마다 한 번 답장할 수 있어요.</p>
+    <div id="mlist"></div>
+    <div class="btns"><button type="button" class="no" id="mclose">닫기</button></div>
+  </div>
 </div>
 
 <!-- 프로필 -->

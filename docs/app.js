@@ -18,7 +18,9 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let cheers = [], battle = null;
+let myEntry = {};
+let cheers = [], battle = null, following = [], msgs = { unread: 0, items: [] }, feedTab = 'all';
+const openMsg = new Set();
 let badges = null, buddy = null, crew = undefined, cond = null;
 const urls = {};
 const openCmt = new Set();
@@ -132,6 +134,55 @@ async function onSession(session) {
   await handleCrewInvite();
 }
 
+/* ---------- 내 입장 난이도 ---------- */
+const entryOf = code => Math.max(EX[code]?.min ?? 0, num(myEntry[code] || 0));
+function renderGateList() {
+  if (!EX_ORDER.length) return;
+  const up = EX_ORDER.some(k => entryOf(k) > EX[k].min);
+  $('#gateList').innerHTML = EX_ORDER.map(k => `<li>${esc(EX[k].name)} ${esc(fmt(entryOf(k), k))}${entryOf(k) > EX[k].min ? ' <small class="upm">내 기준</small>' : ''}</li>`).join('')
+    + '<li>직접 만든 종목: 10회 · 5분 · 60초 · 1km</li>';
+  $('#diffBtn').textContent = up ? '내 입장 난이도 바꾸기 (올려 둠)' : '내 입장 난이도 올리기';
+}
+const ENTRY_CAP = { '회': 1000, 'km': 50, '분': 300, '초': 3600 };
+function openDiff() {
+  $('#dlist').innerHTML = EX_ORDER.map(k => `<label class="drow"><span>${esc(EX[k].name)}<small>기본 ${esc(fmt(EX[k].min, k))}</small></span>
+    <input type="number" inputmode="decimal" min="${EX[k].min}" max="${ENTRY_CAP[EX[k].unit] || 1000}" step="${EX[k].unit === 'km' ? '0.1' : '1'}" value="${entryOf(k)}" data-dex="${esc(k)}" aria-label="${esc(EX[k].name)} 입장 기준"><b>${esc(EX[k].unit)}</b></label>`).join('');
+  $('#derr').textContent = '';
+  $('#dsheet').classList.add('open');
+}
+$('#diffBtn').addEventListener('click', openDiff);
+$('#dclose').addEventListener('click', () => $('#dsheet').classList.remove('open'));
+$('#dsheet').addEventListener('click', async e => {
+  if (e.target.id === 'dsheet') { $('#dsheet').classList.remove('open'); return; }
+  const m = e.target.closest('[data-mult]'); if (!m) return;
+  const x = Number(m.dataset.mult);
+  for (const inp of $('#dlist').querySelectorAll('[data-dex]')) {
+    const k = inp.dataset.dex, cap = ENTRY_CAP[EX[k].unit] || 1000;
+    inp.value = Math.min(cap, Math.round(EX[k].min * x * 10) / 10);
+  }
+});
+$('#dsave').addEventListener('click', async () => {
+  const btn = $('#dsave'), err = $('#derr'); err.textContent = '';
+  const changes = [];
+  for (const inp of $('#dlist').querySelectorAll('[data-dex]')) {
+    const k = inp.dataset.dex, v = Number(inp.value), cap = ENTRY_CAP[EX[k].unit] || 1000;
+    if (!(v > 0)) { err.textContent = `${EX[k].name} 기준을 넣어 주세요.`; return; }
+    if (v < EX[k].min) { err.textContent = `${EX[k].name}은(는) 기본 ${fmt(EX[k].min, k)}보다 낮출 수 없어요.`; return; }
+    if (v > cap) { err.textContent = `${EX[k].name}은(는) ${fmt(cap, k)}까지 정할 수 있어요.`; return; }
+    if (v !== entryOf(k)) changes.push([k, v]);
+  }
+  if (!changes.length) { $('#dsheet').classList.remove('open'); return; }
+  btn.disabled = true;
+  try {
+    for (const [k, v] of changes) unwrap(await sb.rpc('set_my_entry', { p_exercise: k, p_amount: v }));
+    $('#dsheet').classList.remove('open');
+    const wasIn = status.entered;
+    await loadAll();
+    toast(wasIn && !status.entered ? '입장 난이도를 올렸어요. 새 기준만큼 인증하면 오늘 피드가 다시 열려요' : '입장 난이도를 저장했어요');
+  } catch (x) { err.textContent = friendly(x); }
+  btn.disabled = false;
+});
+
 /* ---------- 데이터 불러오기 ---------- */
 async function loadExercises() {
   const rows = unwrap(await sb.from('exercises').select('*'));
@@ -140,7 +191,7 @@ async function loadExercises() {
   const custom = rows.filter(r => !r.is_preset).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   EX = {}; EX_ORDER = pre.map(r => r.code);
   for (const r of rows) EX[r.code] = { name: r.name, unit: r.unit, min: num(r.entry_min), track: r.unit === 'km', preset: !!r.is_preset };
-  $('#gateList').innerHTML = pre.map(r => `<li>${esc(r.name)} ${esc(fmt(r.entry_min, r.code))}</li>`).join('') + '<li>직접 만든 종목: 10회 · 5분 · 60초 · 1km</li>';
+  renderGateList();
   $('#exBtns').innerHTML = pre.map(r => `<button type="button" data-ex="${esc(r.code)}">${esc(r.name)}</button>`).join('') + '<button type="button" data-ex="__custom">직접 입력</button>';
   $('#exList').innerHTML = custom.map(r => `<option value="${esc(r.name)}">${esc(r.unit)}</option>`).join('');
 }
@@ -152,10 +203,10 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu, cw, cd, ch, bt] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw, cd, ch, bt, fw, mg, en] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle'), sb.rpc('my_following'), sb.rpc('my_messages'), sb.rpc('my_entry')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
@@ -164,6 +215,9 @@ async function loadAll() {
     if (!cd.error) cond = cd.data;
     cheers = ch.error ? [] : ch.data || [];
     if (!bt.error) battle = bt.data;
+    if (!fw.error) following = fw.data || [];
+    if (!mg.error) msgs = mg.data || { unread: 0, items: [] };
+    if (!en.error) { myEntry = en.data || {}; renderGateList(); }
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -184,7 +238,7 @@ async function loadAll() {
 }
 
 /* ---------- 그리기 ---------- */
-function render() { renderMine(); renderInbox(); renderGate(); renderFeed(); if (profOpen()) loadProfile(); }
+function render() { renderMsgBtn(); renderMine(); renderInbox(); renderGate(); renderFeed(); if (profOpen()) loadProfile(); }
 
 /* ---------- 배지 (기준은 시험용, 친구들과 써 보고 조정) ---------- */
 const TOTAL_TIERS = { '회': [1000, 10000, 100000], 'km': [100, 500, 1000], '분': [600, 3000, 6000], '초': [3600, 36000, 360000] };
@@ -567,7 +621,7 @@ function renderGate() {
   const n = status.passes_left ?? 0;
   $('#gRest').textContent = n ? `오늘은 휴식일 패스 쓰기 (이번 주 ${n}장 남음)` : '이번 주 휴식일 패스를 다 썼어요';
   $('#gRest').disabled = !n;
-  const onlyRest = status.rested && !Object.keys(status.today || {}).some(k => num(status.today[k]) >= (EX[k]?.min ?? Infinity));
+  const onlyRest = status.rested && !Object.keys(status.today || {}).some(k => num(status.today[k]) >= (EX[k] ? entryOf(k) : Infinity));
   $('#restNote').innerHTML = onlyRest ? '<div class="rest">휴식일 패스로 들어왔어요. 오늘은 둘러보고 푹 쉬어요. 반응하려면 그 운동을 인증해야 해요.</div>' : '';
   $('#feedInfo').textContent = g ? '' : `최근 인증 ${posts.length}개`;
 }
@@ -581,9 +635,13 @@ function media(p) {
 }
 
 function renderFeed() {
+  const fset = new Set(following.map(f => f.id));
+  if (!status.entered) { $('#feed').innerHTML = posts.length ? posts.map(postHtml).join('') : ''; return; }
   const top = cheerHtml();
-  if (!posts.length) { $('#feed').innerHTML = top + (status.entered ? '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>' : ''); return; }
-  $('#feed').innerHTML = top + posts.map(postHtml).join('');
+  const tabs = following.length ? `<div class="ftabs" role="tablist"><button role="tab" data-ftab="all" class="${feedTab === 'all' ? 'on' : ''}" aria-selected="${feedTab === 'all'}">전체</button><button role="tab" data-ftab="following" class="${feedTab === 'following' ? 'on' : ''}" aria-selected="${feedTab === 'following'}">팔로잉 ${following.length}</button></div>` : '';
+  const list = feedTab === 'following' && following.length ? posts.filter(p => fset.has(p.user_id)) : posts;
+  if (!list.length) { $('#feed').innerHTML = top + tabs + (feedTab === 'following' && following.length ? '<div class="none">팔로잉한 사람의 최근 인증이 아직 없어요.</div>' : '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>'); return; }
+  $('#feed').innerHTML = top + tabs + list.map(postHtml).join('');
 }
 /* ---------- 축하 카드 (오늘·어제 연속 기록 달성) ---------- */
 const CHEER_KEY = 'matttam_cheer_seen';
@@ -616,6 +674,7 @@ function postHtml(p) {
       <div class="act">
         <button data-like="${p.id}" class="${p.liked ? 'on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '잠김'} · ${p.like_count}</button>
         <button data-cmt="${p.id}" ${ok ? '' : 'disabled'}>${ok ? '댓글' : '잠김'} · ${cs.length}</button>
+        ${ok && !mine ? `<button data-msg="${p.id}" aria-label="${esc(p.nickname)}님에게 땀 메시지">메시지</button>` : ''}
       </div>
       ${ok ? '' : `<div class="lock">이 글에 응원·댓글을 남기려면 오늘 <b>${esc(need)} 이상</b> 인증이 필요해요.<button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하고 인증하기</button></div>`}
       ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
@@ -623,16 +682,17 @@ function postHtml(p) {
       ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
       ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
       ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
+      ${ok && !mine && openMsg.has(p.id) ? `<form class="cform mform" data-mform="${p.id}"><input type="text" maxlength="200" placeholder="${esc(p.nickname)}님에게만 보내는 땀 메시지" aria-label="땀 메시지"><button>보내기</button></form>` : ''}
       ${ok && openCmt.has(p.id) ? `<form class="cform" data-form="${p.id}"><input type="text" maxlength="200" placeholder="같은 땀을 흘린 사람으로서 한마디" aria-label="댓글"><button>등록</button></form>` : ''}
     </article>`;
 }
 
 /* ---------- 프로필 (내 피드) ---------- */
-const prof = { uid: null, data: null, posts: [], detail: null, err: '' };
+const prof = { uid: null, data: null, posts: [], detail: null, err: '', list: null, rows: [] };
 const profOpen = () => $('#psheet').classList.contains('open');
 function openProfile(uid) {
   closeSheet(); closeInv();
-  Object.assign(prof, { uid, data: null, posts: [], detail: null, err: '' });
+  Object.assign(prof, { uid, data: null, posts: [], detail: null, err: '', list: null, rows: [] });
   $('#pHead').innerHTML = '<p class="hint">불러오는 중…</p>'; $('#pGrid').innerHTML = ''; $('#pDetail').innerHTML = '';
   $('#psheet').classList.add('open');
   loadProfile();
@@ -652,6 +712,7 @@ async function loadProfile() {
       const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
+    if (prof.list) prof.rows = unwrap(await sb.rpc('follow_list', { p_user: uid, p_kind: prof.list })) || [];
     if (prof.detail) {
       const cm = unwrap(await sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').eq('workout_id', prof.detail).order('created_at')) || [];
       comments[prof.detail] = cm;
@@ -672,7 +733,17 @@ function renderProfile() {
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>
     <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
+    <div class="pfl"><button class="link" data-plist="followers"><b>${d.followers ?? 0}</b> 팔로워</button><button class="link" data-plist="following"><b>${d.following ?? 0}</b> 팔로잉</button>
+      ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}</div>
     ${hlHtml(d)}`;
+  if (prof.list) {
+    show($('#pGrid'), false);
+    const mine = d.me && prof.list === 'following';
+    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">${prof.list === 'followers' ? '팔로워' : '팔로잉'}</h3>
+      ${mine ? `<input id="fsearch" type="search" placeholder="닉네임으로 사람 찾아 팔로우" aria-label="팔로우할 사람 찾기"><div id="fres"></div>` : ''}
+      ${prof.rows.length ? prof.rows.map(r => `<div class="yreq"><button class="link pname" data-profile="${r.id}">${esc(r.nickname)}</button></div>`).join('') : '<p class="hint">아직 없어요.</p>'}`;
+    return;
+  }
   const p = prof.detail ? prof.posts.find(x => String(x.id) === String(prof.detail)) : null;
   if (p) {
     show($('#pGrid'), false);
@@ -697,6 +768,16 @@ function hlHtml(d) {
     ${d.best > d.streak ? `<p class="hint hlbest">최고 연속 기록 ${d.best}일</p>` : ''}`;
 }
 $('#pHead').addEventListener('click', async e => {
+  if (e.target.closest('[data-pdiff]')) { openDiff(); return; }
+  const pl = e.target.closest('[data-plist]');
+  if (pl && prof.data) { prof.list = pl.dataset.plist; prof.detail = null; prof.rows = []; $('#pDetail').innerHTML = '<p class="hint">불러오는 중…</p>'; await loadProfile(); return; }
+  const pf = e.target.closest('[data-pfollow]');
+  if (pf && prof.data) {
+    pf.disabled = true;
+    try { unwrap(await sb.rpc(pf.dataset.pfollow === 'on' ? 'follow_user' : 'unfollow_user', { p_user: prof.data.id })); toast(pf.dataset.pfollow === 'on' ? `${prof.data.nickname}님을 팔로우했어요` : '팔로우를 그만했어요'); }
+    catch (x) { toast(friendly(x), true); }
+    await loadProfile(); loadAll(); return;
+  }
   const b = e.target.closest('[data-hl]'); if (!b || !prof.data) return;
   const h = (prof.data.highlights || []).find(x => String(x.n) === b.dataset.hl); if (!h) return;
   if (!h.workout_id) { toast(`${h.n}일째는 휴식일 패스로 이어 간 날이에요`); return; }
@@ -712,7 +793,13 @@ $('#pGrid').addEventListener('click', async e => {
   await loadProfile();
 });
 $('#pDetail').addEventListener('click', e => {
-  if (e.target.closest('#pBack')) { prof.detail = null; renderProfile(); return; }
+  if (e.target.closest('#pBack')) { prof.detail = null; prof.list = null; renderProfile(); return; }
+  const fb = e.target.closest('[data-fres]');
+  if (fb) {
+    fb.disabled = true;
+    sb.rpc('follow_user', { p_user: fb.dataset.fres }).then(r => { unwrap(r); toast('팔로우했어요'); prof.list = 'following'; loadProfile(); loadAll(); }).catch(x => { toast(friendly(x), true); fb.disabled = false; });
+    return;
+  }
   feedClick(e);
 });
 $('#pDetail').addEventListener('submit', feedSubmit);
@@ -720,6 +807,57 @@ $('#pClose').addEventListener('click', closeProfile);
 $('#psheet').addEventListener('click', e => { if (e.target.id === 'psheet') closeProfile(); });
 $('#meName').addEventListener('click', () => me && openProfile(me.id));
 $('#profBtn').addEventListener('click', () => me && openProfile(me.id));
+
+/* ---------- 땀 메시지 ---------- */
+function renderMsgBtn() {
+  const n = msgs.unread || 0;
+  $('#msgBtn').innerHTML = `땀 메시지${n ? ` <i class="mbadge">${n}</i>` : ''}`;
+  $('#msgBtn').setAttribute('aria-label', n ? `땀 메시지, 안 읽은 메시지 ${n}개` : '땀 메시지');
+  if ($('#msheet').classList.contains('open')) renderMsgs();
+}
+function renderMsgs() {
+  const it = msgs.items || [];
+  $('#mlist').innerHTML = it.length ? it.map(m => `<div class="msg1${m.unread ? ' new' : ''}">
+      <div class="mh"><button class="link pname" data-mprof="${m.from_user}">${esc(m.nickname)}</button><small>${esc(ago(m.created_at))}</small></div>
+      ${m.is_reply ? `<p class="mo">내 메시지 "${esc(m.original || '')}"에 답장</p>` : m.exercise ? `<p class="mo">내 ${esc(exName(m.exercise))} ${esc(fmt(m.amount, m.exercise))} 인증을 같이 해냈어요</p>` : ''}
+      <p>${esc(m.body)}</p>
+      ${!m.is_reply && !m.replied ? `<form class="cform" data-rform="${m.id}"><input type="text" maxlength="200" placeholder="한 번 답장할 수 있어요" aria-label="답장"><button>답장</button></form>` : m.replied ? '<small class="hint">답장했어요</small>' : ''}
+    </div>`).join('') : '<p class="hint">아직 받은 땀 메시지가 없어요. 내 운동을 누군가 같은 양 이상 해내면 메시지를 보낼 수 있어요.</p>';
+}
+$('#msgBtn').addEventListener('click', async () => {
+  renderMsgs(); $('#msheet').classList.add('open');
+  if (msgs.unread) { try { unwrap(await sb.rpc('read_sweat_messages')); msgs.unread = 0; renderMsgBtn(); } catch (_) { /* 다음에 */ } }
+});
+$('#mclose').addEventListener('click', () => $('#msheet').classList.remove('open'));
+$('#msheet').addEventListener('click', e => {
+  if (e.target.id === 'msheet') { $('#msheet').classList.remove('open'); return; }
+  const b = e.target.closest('[data-mprof]'); if (b) { $('#msheet').classList.remove('open'); openProfile(b.dataset.mprof); }
+});
+$('#msheet').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target.closest('[data-rform]'); if (!f) return;
+  const body = f.querySelector('input').value.trim(); if (!body) return;
+  f.querySelector('button').disabled = true;
+  try { unwrap(await sb.rpc('reply_sweat_message', { p_msg: +f.dataset.rform, p_body: body })); toast('답장을 보냈어요'); await loadAll(); renderMsgs(); }
+  catch (x) { toast(friendly(x), true); f.querySelector('button').disabled = false; }
+});
+// 팔로우할 사람 찾기 (내 팔로잉 목록 안)
+let fTimer;
+$('#pDetail').addEventListener('input', e => {
+  if (e.target.id !== 'fsearch') return;
+  clearTimeout(fTimer);
+  const q = e.target.value.trim();
+  fTimer = setTimeout(async () => {
+    const box = $('#fres'); if (!box) return;
+    if (!q) { box.innerHTML = ''; return; }
+    try {
+      const like = q.replace(/[\\%_]/g, m => '\\' + m) + '%';
+      const fset = new Set(following.map(f => f.id));
+      const rows = (unwrap(await sb.from('profiles').select('id,nickname').ilike('nickname', like).neq('id', me.id).limit(8)) || []).filter(r => !fset.has(r.id));
+      box.innerHTML = rows.map(r => `<div class="yreq"><button class="link pname" data-profile="${r.id}">${esc(r.nickname)}</button><button class="go" data-fres="${r.id}">팔로우</button></div>`).join('') || '<small class="msg">새로 팔로우할 사람이 없어요.</small>';
+    } catch (x) { box.innerHTML = `<small class="msg">${esc(friendly(x))}</small>`; }
+  }, 300);
+});
 
 /* ---------- 피드 동작 ---------- */
 async function feedClick(e) {
@@ -738,6 +876,11 @@ async function feedClick(e) {
       if (p.liked) unwrap(await sb.from('likes').delete().eq('workout_id', p.id).eq('user_id', me.id));
       else unwrap(await sb.from('likes').insert({ workout_id: p.id }));
       await loadAll();
+    } else if (t.dataset.msg) {
+      const id = +t.dataset.msg; openMsg.has(id) ? openMsg.delete(id) : openMsg.add(id); render(); if (profOpen()) renderProfile();
+      document.querySelector(`[data-mform="${id}"] input`)?.focus(); return;
+    } else if (t.dataset.ftab) {
+      feedTab = t.dataset.ftab; renderFeed(); return;
     } else if (t.dataset.cmt) {
       const id = +t.dataset.cmt; openCmt.has(id) ? openCmt.delete(id) : openCmt.add(id); render();
       document.querySelector(`[data-form="${id}"] input`)?.focus();
@@ -761,6 +904,14 @@ async function feedClick(e) {
 $('#feed').addEventListener('click', feedClick);
 async function feedSubmit(e) {
   e.preventDefault();
+  const mf = e.target.closest('[data-mform]');
+  if (mf) {
+    const inp = mf.querySelector('input'), body = inp.value.trim(); if (!body) return;
+    mf.querySelector('button').disabled = true;
+    try { unwrap(await sb.rpc('send_sweat_message', { p_workout: +mf.dataset.mform, p_body: body })); openMsg.delete(+mf.dataset.mform); toast('땀 메시지를 보냈어요'); render(); if (profOpen()) renderProfile(); }
+    catch (x) { toast(friendly(x), true); mf.querySelector('button').disabled = false; }
+    return;
+  }
   const f = e.target.closest('[data-form]'); if (!f) return;
   const inp = f.querySelector('input'), body = inp.value.trim(); if (!body) return;
   f.querySelector('button').disabled = true;
@@ -774,7 +925,7 @@ $('#inbox').addEventListener('click', e => {
   openSheet(v.exercise, v.amount, `${v.from_nickname}님의 초대: ${exName(v.exercise)} ${fmt(v.amount, v.exercise)} 이상 인증하면 둘 다 +10P`, v.workout_id);
 });
 $('#refresh').addEventListener('click', loadAll);
-$('#gEnter').addEventListener('click', () => openSheet(EX_ORDER[0], EX[EX_ORDER[0]]?.min, '아무 종목이나 가볍게 인증하면 오늘 피드가 열려요.'));
+$('#gEnter').addEventListener('click', () => openSheet(EX_ORDER[0], entryOf(EX_ORDER[0]), '아무 종목이나 가볍게 인증하면 오늘 피드가 열려요.'));
 $('#gRest').addEventListener('click', async () => {
   try { unwrap(await sb.rpc('use_rest_pass')); toast('휴식일 패스 사용! 오늘은 쉬어도 괜찮아요'); await loadAll(); }
   catch (x) { toast(friendly(x), true); }
@@ -839,7 +990,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeProfile(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -912,7 +1063,7 @@ $('#form').addEventListener('submit', async e => {
     else if (newB.length) toast(`새 배지! ${newB.join(', ')}`);
     else if ((status.points || 0) > beforePts) toast('같이하기 완료! 둘 다 땀 포인트 +10');
     else if (!wasIn && status.entered) toast('오늘 피드가 열렸어요!');
-    else if (!wasIn) toast(`입장 기준(${e2.name} ${fmtU(e2.min, e2.unit)})에 조금 모자라요`, true);
+    else if (!wasIn) toast(`입장 기준(${e2.name} ${fmtU(EX[code] ? entryOf(code) : e2.min, e2.unit)})에 조금 모자라요`, true);
     else toast('인증 완료!');
   } catch (x) {
     err.textContent = friendly(x);
