@@ -553,7 +553,8 @@ function renderProfile() {
         <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>
-    <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>`;
+    <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
+    ${hlHtml(d)}`;
   const p = prof.detail ? prof.posts.find(x => String(x.id) === String(prof.detail)) : null;
   if (p) {
     show($('#pGrid'), false);
@@ -567,6 +568,25 @@ function renderProfile() {
     return `<button class="pcell" data-pshow="${x.id}" aria-label="${esc(exName(x.exercise))} ${esc(fmt(x.amount, x.exercise))} 인증 보기">${m}<span>${esc(fmt(x.amount, x.exercise))}<small>${esc(exName(x.exercise))}</small></span></button>`;
   }).join('') : `<p class="hint pempty">${d.me ? '아직 올린 인증이 없어요. 첫 인증을 올려 보세요!' : '아직 올린 인증이 없어요.'}</p>`;
 }
+function hlHtml(d) {
+  const hs = d.highlights || [], got = new Set(hs.map(h => h.n));
+  const next = MILESTONES.find(n => !got.has(n));
+  const md = s => { const [, m, dd] = String(s).split('-'); return `${+m}/${+dd}`; };
+  const items = hs.map(h => `<button class="hl" data-hl="${h.n}" aria-label="${h.n}일 연속 달성 ${esc(md(h.day))}"><i><b>${h.n}</b>일</i><span>${esc(md(h.day))}</span></button>`);
+  if (d.me && next) items.push(`<div class="hl next" aria-label="다음 목표 ${next}일 연속"><i><b>${next}</b>일</i><span>다음 목표</span></div>`);
+  if (!items.length) return '';
+  return `<div class="hls" aria-label="연속 기록 하이라이트">${items.join('')}</div>
+    ${d.best > d.streak ? `<p class="hint hlbest">최고 연속 기록 ${d.best}일</p>` : ''}`;
+}
+$('#pHead').addEventListener('click', async e => {
+  const b = e.target.closest('[data-hl]'); if (!b || !prof.data) return;
+  const h = (prof.data.highlights || []).find(x => String(x.n) === b.dataset.hl); if (!h) return;
+  if (!h.workout_id) { toast(`${h.n}일째는 휴식일 패스로 이어 간 날이에요`); return; }
+  if (!prof.posts.some(p => String(p.id) === String(h.workout_id))) { toast('최근 60개보다 오래된 인증이에요'); return; }
+  prof.detail = String(h.workout_id); renderProfile();
+  $('#psheet .panel').scrollTop = 0;
+  await loadProfile();
+});
 $('#pGrid').addEventListener('click', async e => {
   const b = e.target.closest('[data-pshow]'); if (!b) return;
   prof.detail = b.dataset.pshow; renderProfile();
