@@ -58,7 +58,7 @@
 
   <!-- 메인 -->
   <div id="main" hidden>
-    <section class="mine">
+    <section class="mine lockable">
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
       <div class="streak" id="streak"></div>
       <div class="chips" id="mine"></div>
@@ -66,12 +66,13 @@
     </section>
 
     <div id="restNote"></div>
-    <section class="buddy" id="char" aria-label="내 캐릭터"></section>
-    <section class="buddy" id="crew" aria-label="땀 크루"></section>
-    <section class="buddy" id="buddy" aria-label="땀 짝꿍"></section>
+    <p class="locknote" id="lockNote">오늘 인증하면 내 기록·캐릭터·크루·짝꿍·피드가 모두 열려요</p>
+    <section class="buddy lockable" id="char" aria-label="내 캐릭터"></section>
+    <section class="buddy lockable" id="crew" aria-label="땀 크루"></section>
+    <section class="buddy lockable" id="buddy" aria-label="땀 짝꿍"></section>
     <section class="inbox" id="inbox" aria-label="받은 초대"></section>
 
-    <div class="bar">
+    <div class="bar lockable">
       <span id="feedInfo"></span>
       <button class="link" id="refresh">새로고침</button>
     </div>

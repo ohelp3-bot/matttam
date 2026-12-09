@@ -617,6 +617,11 @@ function renderInbox() {
 function renderGate() {
   const g = !status.entered;
   $('#wrap').classList.toggle('gated', g);
+  // 오늘 입장 전에는 인증 안내가 맨 위에 오고, 나머지는 모두 잠김 (받은 초대는 입장 수단이라 열어 둠)
+  const wasLocked = $('#main').classList.contains('locked');
+  $('#main').classList.toggle('locked', g);
+  for (const el of document.querySelectorAll('#main .lockable')) { el.inert = g; el.setAttribute('aria-hidden', g ? 'true' : 'false'); }
+  if (g && !wasLocked) window.scrollTo({ top: 0 });
   $('#ghost').innerHTML = g ? '<div></div><div></div>' : '';
   const n = status.passes_left ?? 0;
   $('#gRest').textContent = n ? `오늘은 휴식일 패스 쓰기 (이번 주 ${n}장 남음)` : '이번 주 휴식일 패스를 다 썼어요';
