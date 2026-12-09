@@ -18,7 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let badges = null, buddy = null;
+let badges = null, buddy = null, crew = undefined;
 const urls = {};
 const openCmt = new Set();
 let loading = false, pending = false;
@@ -128,6 +128,7 @@ async function onSession(session) {
     me.nickname = p.nickname; $('#meName').textContent = p.nickname;
   } catch (x) { toast(friendly(x), true); }
   await loadAll();
+  await handleCrewInvite();
 }
 
 /* ---------- 데이터 불러오기 ---------- */
@@ -150,14 +151,15 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
     if (!bu.error) buddy = bu.data;
+    if (!cw.error) crew = cw.data;
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -260,6 +262,80 @@ function celebrate(n) {
 }
 $('#cclose').addEventListener('click', () => $('#csheet').classList.remove('open'));
 
+/* ---------- 땀 크루 ---------- */
+const crewLink = c => `${SITE}?crew=${encodeURIComponent(c)}`;
+function renderCrew() {
+  const el = $('#crew');
+  if (crew === undefined) { el.innerHTML = ''; return; }
+  if (!crew) {
+    el.innerHTML = `<div class="bud">
+      <h3>땀 크루</h3>
+      <p>친구들과 한 팀이 돼요. 크루에서 한 명이라도 인증한 날은 "크루 연속"이 이어지고, 오늘 누가 했는지 한눈에 보여요.</p>
+      <div class="crow"><input id="crewName" type="text" maxlength="20" placeholder="크루 이름 (예: 아침 땀)" aria-label="크루 이름"><button class="go" id="crewMake">만들기</button></div>
+      <div class="crow"><input id="crewCode" type="text" maxlength="6" placeholder="초대 코드 6자리" aria-label="초대 코드" autocapitalize="characters"><button class="no" id="crewJoin">들어가기</button></div>
+    </div>`;
+    return;
+  }
+  const ms = crew.members || [], done = ms.filter(m => m.today).length;
+  el.innerHTML = `<div class="bud ${done ? 'both' : ''}">
+    <h3>땀 크루 · ${esc(crew.name)}</h3>
+    <div class="bs">크루 연속 ${crew.streak}일</div>
+    <p>오늘 ${done}/${ms.length}명 인증${done ? '' : ' · 오늘 첫 번째로 크루를 이어 보세요'}</p>
+    <div class="duo">${ms.map(m => `<span class="${m.today ? 'ok' : ''}">${esc(m.nickname)}${m.me ? '(나)' : ''} ${m.today ? '완료' : '아직'}</span>`).join('')}</div>
+    <div class="row2"><button class="go" id="crewShare">친구 초대 링크 보내기</button></div>
+    <p class="ccode">초대 코드 <b>${esc(crew.code)}</b></p>
+    <button class="link end" id="crewLeave">크루 나가기</button>
+  </div>`;
+}
+async function joinCrew(code) {
+  const name = unwrap(await sb.rpc('crew_join', { p_code: code }));
+  toast(`${name} 크루에 들어왔어요!`);
+}
+$('#crew').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  try {
+    if (t.id === 'crewMake') {
+      const n = $('#crewName').value.trim().replace(/\s+/g, ' ');
+      if (!/^[0-9A-Za-z가-힣 ]{1,20}$/.test(n)) { toast('크루 이름은 20자 이내 한글·영문·숫자로 써 주세요', true); return; }
+      t.disabled = true; unwrap(await sb.rpc('crew_create', { p_name: n })); toast('크루를 만들었어요! 초대 링크를 친구들에게 보내 보세요');
+    } else if (t.id === 'crewJoin') {
+      const c = $('#crewCode').value.trim();
+      if (!/^[0-9A-Za-z]{6}$/.test(c)) { toast('초대 코드 6자리를 넣어 주세요', true); return; }
+      t.disabled = true; await joinCrew(c);
+    } else if (t.id === 'crewShare') {
+      const text = `${crew.name} 크루에 들어와! 맞땀에서 같이 운동 인증하자 💪 ${crewLink(crew.code)}`;
+      if (navigator.share) { try { await navigator.share({ text }); return; } catch (_) { /* 아래로 */ } }
+      try { await navigator.clipboard.writeText(text); toast('초대 링크를 복사했어요. 카톡에 붙여 넣으세요'); }
+      catch (_) { toast(`초대 코드: ${crew.code}`); }
+      return;
+    } else if (t.id === 'crewLeave') {
+      if (!window.confirm('크루에서 나갈까요?')) return;
+      unwrap(await sb.rpc('crew_leave')); toast('크루에서 나왔어요');
+    } else return;
+    await loadAll();
+  } catch (x) { toast(friendly(x), true); t.disabled = false; }
+});
+function pendingCrewCode() {
+  let c = null;
+  try { c = new URLSearchParams(location.search).get('crew'); } catch (_) { /* 무시 */ }
+  if (c) { try { localStorage.setItem('matttam_crew', c); } catch (_) { /* 무시 */ } }
+  else { try { c = localStorage.getItem('matttam_crew'); } catch (_) { /* 무시 */ } }
+  return c && /^[0-9A-Za-z]{6}$/.test(c) ? c : null;
+}
+function clearCrewCode() {
+  try { localStorage.removeItem('matttam_crew'); } catch (_) { /* 무시 */ }
+  try { if (location.search.includes('crew=')) history.replaceState(null, '', location.pathname); } catch (_) { /* 무시 */ }
+}
+async function handleCrewInvite() {
+  const c = pendingCrewCode(); if (!c) return;
+  if (crew && crew.code === c.toUpperCase()) { clearCrewCode(); return; }
+  if (crew) { toast('이미 다른 크루에 들어가 있어요. 먼저 나와야 초대받은 크루에 들어갈 수 있어요', true); clearCrewCode(); return; }
+  clearCrewCode();
+  if (!window.confirm('초대받은 크루에 들어갈까요?')) return;
+  try { await joinCrew(c); await loadAll(); } catch (x) { toast(friendly(x), true); }
+}
+pendingCrewCode();
+
 /* ---------- 땀 짝꿍 ---------- */
 function renderBuddy() {
   const el = $('#buddy');
@@ -328,6 +404,7 @@ $('#ylist').addEventListener('click', async e => {
 function renderMine() {
   renderBadges();
   renderStreak();
+  renderCrew();
   renderBuddy();
   $('#pts').textContent = (status.points || 0) + 'P';
   const t = status.today || {}, ks = Object.keys(t);

@@ -52,6 +52,11 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .bud .row2{display:flex;gap:8px;margin-top:10px}
 .bud .row2 button{flex:1}
 .bud .end{display:block;margin:8px 0 0 auto}
+.crow{display:flex;gap:8px;margin-top:10px}
+.crow input{flex:1;min-width:0;margin:0}
+.crow button{min-height:44px;padding:0 14px;white-space:nowrap}
+.ccode{font-size:13px}
+.ccode b{letter-spacing:2px;color:var(--navy)}
 .yreq{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
 .yreq button{min-height:40px;padding:0 14px}
 .celebrate{text-align:center;padding-top:30px}
