@@ -134,6 +134,56 @@ async function onSession(session) {
   await handleCrewInvite();
 }
 
+/* ---------- 휴대폰 알림 ---------- */
+const PUSH_HIDE = 'matttam_push_hide';
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pushSubbed = false, lastFlush = 0;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(async reg => {
+    try { pushSubbed = !!(await reg.pushManager?.getSubscription()); } catch (_) {}
+    renderPushBar();
+  }).catch(() => {});
+}
+function renderPushBar() {
+  const el = $('#pushBar'); if (!el) return;
+  let hidden = false; try { hidden = localStorage.getItem(PUSH_HIDE) === '1'; } catch (_) {}
+  if (!me || hidden || pushSubbed) { el.innerHTML = ''; return; }
+  if (pushOK() && Notification.permission !== 'denied') {
+    el.innerHTML = `<div class="pbar"><p><b>🔔 알림 켜기</b><small>땀 메시지 · 도전장 · "오늘 연속 끊겨요" 경고를 휴대폰으로 받아요</small></p><button class="go sm" id="pushOn">켜기</button><button class="link" id="pushX" aria-label="알림 안내 닫기">✕</button></div>`;
+  } else if (isIOS() && !isStandalone()) {
+    el.innerHTML = `<div class="pbar"><p><b>🔔 아이폰은 알림을 받으려면</b><small>Safari 아래 공유 버튼 → "홈 화면에 추가" → 홈 화면의 맞땀 아이콘으로 열고 여기서 알림을 켜 주세요</small></p><button class="link" id="pushX" aria-label="알림 안내 닫기">✕</button></div>`;
+  } else if (pushOK() && Notification.permission === 'denied') {
+    el.innerHTML = `<div class="pbar"><p><b>🔕 알림이 꺼져 있어요</b><small>휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용하면 받을 수 있어요</small></p><button class="link" id="pushX" aria-label="알림 안내 닫기">✕</button></div>`;
+  } else el.innerHTML = '';
+}
+const urlB64 = s => { const t = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(t + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0)); };
+async function enablePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('알림을 허용해야 받을 수 있어요', true); renderPushBar(); return; }
+  const reg = await navigator.serviceWorker.ready;
+  let key = unwrap(await sb.rpc('push_public_key'));
+  if (!key) key = unwrap(await sb.functions.invoke('push', { body: { action: 'key' } }))?.publicKey;
+  if (!key) throw new Error('알림 준비가 아직 안 됐어요. 잠시 후 다시 눌러 주세요');
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) });
+  const j = sub.toJSON();
+  unwrap(await sb.rpc('save_push_sub', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }));
+  pushSubbed = true; renderPushBar();
+  toast('알림을 켰어요! 땀 메시지와 도전장이 오면 알려 드릴게요');
+}
+// 쌓인 알림 보내기 (앱이 열리거나 새로고침될 때, 15초에 한 번까지)
+function flushPush() {
+  if (!sb.functions || Date.now() - lastFlush < 15000) return;
+  lastFlush = Date.now();
+  sb.functions.invoke('push', { body: {} }).catch(() => {});
+}
+document.addEventListener('click', async e => {
+  if (e.target.closest('#pushX')) { try { localStorage.setItem(PUSH_HIDE, '1'); } catch (_) {} renderPushBar(); return; }
+  const b = e.target.closest('#pushOn'); if (!b) return;
+  b.disabled = true;
+  try { await enablePush(); } catch (x) { toast(friendly(x), true); b.disabled = false; }
+});
 /* ---------- 내 입장 난이도 ---------- */
 const entryOf = code => Math.max(EX[code]?.min ?? 0, num(myEntry[code] || 0));
 function renderGateList() {
@@ -236,6 +286,7 @@ async function loadAll() {
     }
   } catch (x) { toast(friendly(x), true); }
   try { render(); } catch (x) { console.error(x); }
+  try { renderPushBar(); flushPush(); } catch (_) {}
   } while (pending && me);
   loading = false;
 }

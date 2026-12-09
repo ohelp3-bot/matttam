@@ -114,6 +114,10 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .betok{color:var(--ok);font-weight:700}
 .betno{color:var(--fire);font-weight:700}
 .chip:disabled{opacity:.4}
+.pbar{display:flex;align-items:center;gap:8px;margin:10px 14px 0;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--fire)}
+.pbar p{flex:1;margin:0;font-size:14px}
+.pbar small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+#main.locked #pushBar{order:-4}
 .upm{color:var(--fire);font-size:11px;font-weight:700}
 .dmult{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .drow{display:grid;grid-template-columns:1fr 110px 28px;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
