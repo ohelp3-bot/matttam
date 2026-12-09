@@ -18,7 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let myEntry = {};
+let myEntry = {}, duels = [];
 let cheers = [], battle = null, following = [], msgs = { unread: 0, items: [] }, feedTab = 'all';
 const openMsg = new Set();
 let badges = null, buddy = null, crew = undefined, cond = null;
@@ -203,10 +203,10 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu, cw, cd, ch, bt, fw, mg, en] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw, cd, ch, bt, fw, mg, en, du] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle'), sb.rpc('my_following'), sb.rpc('my_messages'), sb.rpc('my_entry')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle'), sb.rpc('my_following'), sb.rpc('my_messages'), sb.rpc('my_entry'), sb.rpc('my_duels')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
@@ -218,6 +218,7 @@ async function loadAll() {
     if (!fw.error) following = fw.data || [];
     if (!mg.error) msgs = mg.data || { unread: 0, items: [] };
     if (!en.error) { myEntry = en.data || {}; renderGateList(); }
+    if (!du.error) duels = du.data || [];
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -356,6 +357,94 @@ function renderChar() {
   </div>`;
 }
 
+/* ---------- 1:1 대결 ---------- */
+const DUEL_RULE = '수락한 날부터 3일, 그 종목 합계가 많은 사람이 이겨요. 진 사람은 이긴 사람이 정한 운동을 2일 동안 해야 하고, 못 하면 이긴 사람이 2일 동안 칭호를 붙일 수 있어요.';
+function duelHtml(d) {
+  const ex = d.exercise, them = esc(d.them);
+  if (d.status === 'declined') return `<div class="bat"><p>${them}님이 1:1 대결을 거절했어요.</p></div>`;
+  if (d.status === 'pending') {
+    return d.incoming
+      ? `<div class="bat hot"><b>🥊 ${them}님의 1:1 도전장</b><p>${esc(exName(ex))} 대결 · 수락하면 오늘부터 3일 합계로 겨뤄요.</p><p class="hint">${DUEL_RULE}</p>
+          <div class="crow"><button class="go" data-dacc="${d.id}">수락</button><button class="no" data-ddec="${d.id}">거절</button></div></div>`
+      : `<div class="bat"><b>🥊 ${them}님에게 ${esc(exName(ex))} 대결 신청</b><p>수락을 기다리는 중이에요. (2일 안에 수락이 없으면 취소돼요)</p><button class="link" data-dcan="${d.id}">도전 취소</button></div>`;
+  }
+  const ua = num(d.my_total), ta = num(d.their_total), max = Math.max(ua, ta, 1);
+  const board = `<div class="vs"><div><span>나</span><i style="width:${Math.round(ua / max * 100)}%"></i><b>${avgOf(ua, ex)}</b></div>
+      <div class="them"><span>${them}</span><i style="width:${Math.round(ta / max * 100)}%"></i><b>${avgOf(ta, ex)}</b></div></div>`;
+  if (d.status === 'active') {
+    const left = Math.round((Date.parse(d.end_day) - Date.parse(d.today)) / 86400000);
+    return `<div class="bat hot"><b>🥊 ${them}님과 ${esc(exName(ex))} 대결 · ${left ? `${left}일 남음` : '오늘 마지막 날'}</b><p class="hint">${esc(mdOf(d.end_day))}까지 · 3일 합계</p>${board}
+      <div class="crow"><button class="go wide" data-dup="${esc(ex)}">${esc(exName(ex))} 인증해서 앞서기</button></div></div>`;
+  }
+  const head = d.result === 'win' ? `🏆 ${them}님을 이겼어요!` : d.result === 'lose' ? `${them}님에게 졌어요` : `${them}님과 무승부!`;
+  let body = '';
+  if (d.status === 'closed') {
+    body = d.result === 'draw' ? '<p>벌칙 없이 끝났어요.</p>'
+      : d.titled ? (d.result === 'win' ? `<p>${them}님에게 2일 동안 칭호를 붙였어요.</p>` : '<p>벌칙을 못 해서 2일 동안 칭호가 붙었어요. 다음엔 꼭 이겨요!</p>')
+      : d.pen_met ? `<p>${d.result === 'win' ? them + '님이' : '내가'} 벌칙을 끝까지 해냈어요. 대결 끝!</p>` : '<p>대결이 끝났어요.</p>';
+    return `<div class="bat"><b>${head}</b>${board}${body}</div>`;
+  }
+  if (!d.pen_ex) {
+    body = d.result === 'win'
+      ? `<p>${esc(mdOf(d.pen_deadline))}까지 ${them}님이 2일 동안 할 벌칙 운동을 정해 주세요.</p>
+         <div class="crow"><select id="dpEx${d.id}" aria-label="벌칙 종목">${exOptions(ex)}</select><input id="dpAmt${d.id}" type="number" inputmode="decimal" min="1" placeholder="하루 양" aria-label="벌칙 하루 양"><button class="go" data-dpen="${d.id}">정하기</button></div>
+         <p class="hint">하루 최대 회 200 · km 10 · 분 60 · 초 600</p>`
+      : `<p>${them}님이 벌칙 운동을 정하고 있어요. (${esc(mdOf(d.pen_deadline))}까지 안 정하면 벌칙 없음)</p>`;
+  } else if (d.pen_met === false) {
+    const presets = [`${me.nickname}의 제자`, '운동 쉬는 중', `${me.nickname} 팬클럽`].filter(x => x.length <= 12);
+    body = d.result === 'win'
+      ? `<p>${them}님이 벌칙을 못 했어요! ${esc(mdOf(d.title_deadline))}까지 ${them}님 이름 옆에 2일 동안 칭호를 붙일 수 있어요.</p>
+         <div class="rnp">${presets.map(x => `<button class="chip" data-dtp="${d.id}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+         <div class="crow"><input id="dtName${d.id}" type="text" maxlength="12" placeholder="칭호 (12자, 욕설 금지)" aria-label="칭호"><button class="go" data-dtt="${d.id}">붙이기</button></div>`
+      : `<p>벌칙을 끝까지 못 했어요. ${them}님이 ${esc(mdOf(d.title_deadline))}까지 내 이름 옆에 2일 동안 칭호를 붙일 수 있어요.</p>`;
+  } else {
+    const pen = `${esc(exName(d.pen_ex))} 하루 ${esc(fmt(d.pen_amount, d.pen_ex))}`;
+    const inPen = d.today >= d.pen_start && d.today <= d.pen_end;
+    const prog = inPen ? `<p>오늘 ${d.pen_done_today ? '완료 ✓' : '아직'}${d.pen_done_first != null ? ` · 첫날 ${d.pen_done_first ? '완료 ✓' : '못 함'}` : ''}</p>` : `<p class="hint">${esc(mdOf(d.pen_start))}부터 시작해요.</p>`;
+    body = d.result === 'lose'
+      ? `<p>벌칙: ${esc(mdOf(d.pen_start))}~${esc(mdOf(d.pen_end))} 매일 <b>${pen}</b></p>${prog}${inPen && !d.pen_done_today ? `<div class="crow"><button class="go wide" data-dpenup="${d.id}">벌칙 인증하기</button></div>` : ''}`
+      : `<p>${them}님 벌칙: ${esc(mdOf(d.pen_start))}~${esc(mdOf(d.pen_end))} 매일 ${pen}</p>${prog}`;
+  }
+  return `<div class="bat hot"><b>${head}</b>${board}${body}</div>`;
+}
+function renderDuels() {
+  const el = $('#duels');
+  el.innerHTML = duels.length ? `<div class="bud"><h3>1:1 대결</h3>${duels.map(duelHtml).join('')}</div>` : '';
+}
+$('#duels').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const find = id => duels.find(x => String(x.id) === String(id));
+  try {
+    if (t.dataset.dacc || t.dataset.ddec) {
+      const acc = !!t.dataset.dacc;
+      if (acc && !window.confirm('1:1 대결을 수락할까요? 오늘부터 3일 동안 겨뤄요.')) return;
+      t.disabled = true; unwrap(await sb.rpc('duel_respond', { p_id: +(t.dataset.dacc || t.dataset.ddec), p_accept: acc }));
+      toast(acc ? '대결 시작! 3일 동안 힘내요' : '도전을 거절했어요');
+    } else if (t.dataset.dcan) {
+      t.disabled = true; unwrap(await sb.rpc('duel_cancel', { p_id: +t.dataset.dcan })); toast('도전을 취소했어요');
+    } else if (t.dataset.dup) {
+      openSheet(t.dataset.dup, null, '1:1 대결 합계에 들어가요. 오늘도 앞서 나가 보세요!'); return;
+    } else if (t.dataset.dpenup) {
+      const d = find(t.dataset.dpenup);
+      openSheet(d.pen_ex, d.pen_amount, `벌칙 운동이에요. 오늘 하루 ${exName(d.pen_ex)} ${fmt(d.pen_amount, d.pen_ex)} 이상 (나눠 올려도 합쳐져요)`); return;
+    } else if (t.dataset.dpen) {
+      const id = t.dataset.dpen, ex = $(`#dpEx${id}`).value, a = Number($(`#dpAmt${id}`).value);
+      if (!(a > 0)) { toast('벌칙 하루 양을 넣어 주세요', true); return; }
+      if (!window.confirm(`상대가 2일 동안 매일 ${exName(ex)} ${fmt(a, ex)}를 해야 해요. 정할까요?`)) return;
+      t.disabled = true; unwrap(await sb.rpc('duel_penalty', { p_id: +id, p_exercise: ex, p_amount: a }));
+      toast('벌칙을 정했어요. 내일부터 2일이에요');
+    } else if (t.dataset.dtp) {
+      $(`#dtName${t.dataset.dtp}`).value = t.dataset.v; return;
+    } else if (t.dataset.dtt) {
+      const id = t.dataset.dtt, n = $(`#dtName${id}`).value.trim().replace(/\s+/g, ' ');
+      if (!/^[0-9A-Za-z가-힣 ]{1,12}$/.test(n)) { toast('칭호는 12자 이내 한글·영문·숫자로 써 주세요', true); return; }
+      if (!window.confirm(`2일 동안 "${n}" 칭호를 붙일까요? 한 번만 할 수 있어요.`)) return;
+      t.disabled = true; unwrap(await sb.rpc('duel_title', { p_id: +id, p_title: n }));
+      toast('칭호를 붙였어요. 2일 뒤 사라져요');
+    } else return;
+    await loadAll();
+  } catch (x) { toast(friendly(x), true); t.disabled = false; }
+});
 /* ---------- 땀 크루 ---------- */
 const crewLink = c => `${SITE}?crew=${encodeURIComponent(c)}`;
 /* ---------- 크루 대결 ---------- */
@@ -594,7 +683,7 @@ function renderMine() {
   renderBadges();
   renderStreak();
   renderChar();
-  renderCrew();
+  renderCrew(); renderDuels();
   renderBuddy();
   $('#pts').textContent = (status.points || 0) + 'P';
   const t = status.today || {}, ks = Object.keys(t);
@@ -622,7 +711,7 @@ function renderGate() {
   $('#main').classList.toggle('locked', g);
   for (const el of document.querySelectorAll('#main .lockable')) { el.inert = g; el.setAttribute('aria-hidden', g ? 'true' : 'false'); }
   if (g && !wasLocked) window.scrollTo({ top: 0 });
-  $('#ghost').innerHTML = g ? '<div></div><div></div>' : '';
+  $('#ghost').innerHTML = '';
   const n = status.passes_left ?? 0;
   $('#gRest').textContent = n ? `오늘은 휴식일 패스 쓰기 (이번 주 ${n}장 남음)` : '이번 주 휴식일 패스를 다 썼어요';
   $('#gRest').disabled = !n;
@@ -641,7 +730,7 @@ function media(p) {
 
 function renderFeed() {
   const fset = new Set(following.map(f => f.id));
-  if (!status.entered) { $('#feed').innerHTML = posts.length ? posts.map(postHtml).join('') : ''; return; }
+  if (!status.entered) { $('#feed').innerHTML = ''; return; }
   const top = cheerHtml();
   const tabs = following.length ? `<div class="ftabs" role="tablist"><button role="tab" data-ftab="all" class="${feedTab === 'all' ? 'on' : ''}" aria-selected="${feedTab === 'all'}">전체</button><button role="tab" data-ftab="following" class="${feedTab === 'following' ? 'on' : ''}" aria-selected="${feedTab === 'following'}">팔로잉 ${following.length}</button></div>` : '';
   const list = feedTab === 'following' && following.length ? posts.filter(p => fset.has(p.user_id)) : posts;
@@ -672,7 +761,7 @@ function postHtml(p) {
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
     return `<article class="post">
       <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
-        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
+        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
       <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div></div>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
@@ -717,7 +806,7 @@ async function loadProfile() {
       const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
-    if (prof.list) prof.rows = unwrap(await sb.rpc('follow_list', { p_user: uid, p_kind: prof.list })) || [];
+    if (prof.list === 'followers' || prof.list === 'following') prof.rows = unwrap(await sb.rpc('follow_list', { p_user: uid, p_kind: prof.list })) || [];
     if (prof.detail) {
       const cm = unwrap(await sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').eq('workout_id', prof.detail).order('created_at')) || [];
       comments[prof.detail] = cm;
@@ -733,14 +822,22 @@ function renderProfile() {
   const joined = new Date(d.joined);
   $('#pHead').innerHTML = `<div class="phd">
       <div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>
-      <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}</h2>
+      <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
         <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>
     <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
     <div class="pfl"><button class="link" data-plist="followers"><b>${d.followers ?? 0}</b> 팔로워</button><button class="link" data-plist="following"><b>${d.following ?? 0}</b> 팔로잉</button>
+      ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}
       ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}</div>
     ${hlHtml(d)}`;
+  if (prof.list === 'duel') {
+    show($('#pGrid'), false);
+    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">${esc(d.nickname)}님에게 1:1 대결</h3>
+      <p class="hint">${DUEL_RULE}</p>
+      <div class="crow"><select id="pdEx" aria-label="대결 종목">${exOptions('push')}</select><button class="go" data-pdgo="${d.id}">도전장 보내기</button></div>`;
+    return;
+  }
   if (prof.list) {
     show($('#pGrid'), false);
     const mine = d.me && prof.list === 'following';
@@ -774,6 +871,7 @@ function hlHtml(d) {
 }
 $('#pHead').addEventListener('click', async e => {
   if (e.target.closest('[data-pdiff]')) { openDiff(); return; }
+  if (e.target.closest('[data-pduel]') && prof.data) { prof.list = 'duel'; prof.detail = null; renderProfile(); return; }
   const pl = e.target.closest('[data-plist]');
   if (pl && prof.data) { prof.list = pl.dataset.plist; prof.detail = null; prof.rows = []; $('#pDetail').innerHTML = '<p class="hint">불러오는 중…</p>'; await loadProfile(); return; }
   const pf = e.target.closest('[data-pfollow]');
@@ -799,6 +897,12 @@ $('#pGrid').addEventListener('click', async e => {
 });
 $('#pDetail').addEventListener('click', e => {
   if (e.target.closest('#pBack')) { prof.detail = null; prof.list = null; renderProfile(); return; }
+  const dg = e.target.closest('[data-pdgo]');
+  if (dg) {
+    dg.disabled = true;
+    sb.rpc('duel_challenge', { p_user: dg.dataset.pdgo, p_exercise: $('#pdEx').value }).then(r => { unwrap(r); toast('도전장을 보냈어요! 상대가 수락하면 시작돼요'); prof.list = null; loadProfile(); loadAll(); }).catch(x => { toast(friendly(x), true); dg.disabled = false; });
+    return;
+  }
   const fb = e.target.closest('[data-fres]');
   if (fb) {
     fb.disabled = true;
