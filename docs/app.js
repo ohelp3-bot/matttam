@@ -184,6 +184,47 @@ document.addEventListener('click', async e => {
   b.disabled = true;
   try { await enablePush(); } catch (x) { toast(friendly(x), true); b.disabled = false; }
 });
+/* ---------- 공지 ---------- */
+// 새 공지는 맨 위에 추가하고 id를 1씩 올리면 됨 (안 읽은 공지가 있으면 빨간 점 + 위쪽 안내 줄)
+const NOTICES = [
+  { id: 2, date: '2026-12-10', title: '🔔 휴대폰 알림이 생겼어요', items: [
+    '화면 위 <b>"🔔 알림 켜기"</b>를 누르면 휴대폰으로 알림을 받아요.',
+    '받는 알림: 땀 메시지·답장, 내 인증에 달린 댓글과 응원, 같이하자 초대, 1:1·크루 대결 도전장과 수락.',
+    '매일 밤 9시, 오늘 아직 인증을 안 해서 연속 기록이나 연속 내기가 끊기기 직전이면 한 번 알려 드려요.',
+    '<b>아이폰</b>은 Safari 공유 버튼 → "홈 화면에 추가" → 홈 화면의 맞땀 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4 이상).',
+    '알림을 끄고 싶으면 휴대폰 설정에서 맞땀(또는 브라우저) 알림을 끄면 돼요.' ] },
+  { id: 1, date: '2026-12-10', title: '✨ 그동안 새로 생긴 기능', items: [
+    '<b>팔로우</b> · 마음에 드는 사람을 팔로우하고, 피드의 "팔로잉" 탭에서 그 사람 운동만 모아 봐요.',
+    '<b>땀 메시지</b> · 같은 운동을 같은 양 이상 해낸 사람만 보낼 수 있는 응원 메시지. 답장은 한 번.',
+    '<b>입장 난이도</b> · 기본은 가장 쉬운 단계. 종목마다 내 기준을 자유롭게 올릴 수 있어요.',
+    '<b>1:1 대결</b> · 친구와 3일 합계 승부. 진 사람은 2일 벌칙 운동, 안 하면 이긴 사람이 2일 동안 칭호를 붙여요.',
+    '<b>크루 대결</b> · 3일 동안 1인당 평균으로 승부, 종목은 도전한 크루가 골라요. 진 크루가 벌칙을 안 하면 2일 동안 크루 이름이 바뀌어요.',
+    '<b>땀 레전드 👑</b> · 종목마다 최근 90일 동안 운동한 날이 가장 많은 사람이 왕관을 써요.',
+    '<b>연속 내기</b> · 7일 연속에 0·10·30·50P를 걸고, 성공하면 2배에 보너스 10P.',
+    '<b>프로필</b> · 내 운동 한 줄 소개, 주력 운동, 최고 기록 하이라이트가 보여요.',
+    '<b>축하 카드</b> · 친구가 기록을 세우면 피드에 축하 카드가 떠요.' ] },
+];
+const NEWS_SEEN = 'matttam_news_seen';
+const newsSeen = () => { try { return +localStorage.getItem(NEWS_SEEN) || 0; } catch (_) { return 0; } };
+function renderNews() {
+  const unread = NOTICES.filter(n => n.id > newsSeen());
+  const dot = $('#newsDot'); if (dot) dot.hidden = !unread.length;
+  const bar = $('#newsBar'); if (!bar) return;
+  bar.innerHTML = me && unread.length
+    ? `<button type="button" class="pbar nbar" id="newsOpen"><p><b>📢 새 소식 · ${esc(unread[0].title)}</b><small>눌러서 자세히 보기${unread.length > 1 ? ` (새 공지 ${unread.length}개)` : ''}</small></p></button>`
+    : '';
+}
+function openNews() {
+  const seen = newsSeen();
+  $('#nlist').innerHTML = NOTICES.map(n => `<div class="nitem"><h3>${esc(n.title)}${n.id > seen ? '<span class="nnew">NEW</span>' : ''}</h3><time>${n.date}</time><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`).join('');
+  try { localStorage.setItem(NEWS_SEEN, String(Math.max(...NOTICES.map(n => n.id)))); } catch (_) {}
+  $('#nsheet').classList.add('open');
+  renderNews();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#newsBtn, #newsOpen')) { openNews(); return; }
+  if (e.target.id === 'nsheet' || e.target.closest('#nclose')) $('#nsheet').classList.remove('open');
+});
 /* ---------- 내 입장 난이도 ---------- */
 const entryOf = code => Math.max(EX[code]?.min ?? 0, num(myEntry[code] || 0));
 function renderGateList() {
@@ -286,7 +327,7 @@ async function loadAll() {
     }
   } catch (x) { toast(friendly(x), true); }
   try { render(); } catch (x) { console.error(x); }
-  try { renderPushBar(); flushPush(); } catch (_) {}
+  try { renderNews(); renderPushBar(); flushPush(); } catch (_) {}
   } while (pending && me);
   loading = false;
 }

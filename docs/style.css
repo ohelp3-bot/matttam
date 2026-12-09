@@ -118,6 +118,17 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pbar p{flex:1;margin:0;font-size:14px}
 .pbar small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 #main.locked #pushBar{order:-4}
+#main.locked #newsBar{order:-5}
+.news{position:relative;text-decoration:none;color:var(--ink)}
+.ndot{position:absolute;top:6px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--fire)}
+.nbar{width:calc(100% - 28px);text-align:left;cursor:pointer;color:var(--ink);font:inherit}
+.nitem{padding:12px 0;border-top:1px solid var(--line, rgba(127,127,127,.2))}
+.nitem:first-child{border-top:0;padding-top:0}
+.nitem h3{margin:0 0 2px;font-size:16px}
+.nitem time{color:var(--mute);font-size:12px}
+.nitem ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.55}
+.nitem li{margin:3px 0}
+.nnew{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:var(--fire);color:#fff;font-size:11px;vertical-align:middle}
 .upm{color:var(--fire);font-size:11px;font-weight:700}
 .dmult{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .drow{display:grid;grid-template-columns:1fr 110px 28px;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}

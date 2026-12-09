@@ -24,6 +24,7 @@
       <p>가까이하면 물든다. 운동도 그렇게 번진다.</p>
     </div>
     <div class="who" id="who" hidden>
+      <button class="link news" id="newsBtn" aria-label="공지 보기">📢 공지<i class="ndot" id="newsDot" hidden></i></button>
       <button class="link me" id="meName" aria-label="내 프로필 보기"></button>
       <button class="link" id="logout">로그아웃</button>
     </div>
@@ -58,6 +59,7 @@
 
   <!-- 메인 -->
   <div id="main" hidden>
+    <div id="newsBar"></div>
     <div id="pushBar"></div>
     <section class="mine lockable">
       <div class="mtop"><h2>오늘 나의 인증</h2><span class="pts big" id="pts">0P</span></div>
@@ -212,6 +214,15 @@
     <p class="cnum big" id="cT"></p>
     <p class="cmsg" id="cmsg"></p>
     <button type="button" class="go wide" id="cclose">계속 이어가기</button>
+  </div>
+</div>
+
+<!-- 공지 -->
+<div class="sheet" id="nsheet" role="dialog" aria-modal="true" aria-labelledby="nT">
+  <div class="panel">
+    <h2 id="nT">📢 공지</h2>
+    <div id="nlist"></div>
+    <div class="btns"><button type="button" class="no" id="nclose">닫기</button></div>
   </div>
 </div>
 
