@@ -18,7 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let cheers = [];
+let cheers = [], battle = null;
 let badges = null, buddy = null, crew = undefined, cond = null;
 const urls = {};
 const openCmt = new Set();
@@ -152,10 +152,10 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu, cw, cd, ch] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw, cd, ch, bt] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
@@ -163,6 +163,7 @@ async function loadAll() {
     if (!cw.error) crew = cw.data;
     if (!cd.error) cond = cd.data;
     cheers = ch.error ? [] : ch.data || [];
+    if (!bt.error) battle = bt.data;
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -303,6 +304,69 @@ function renderChar() {
 
 /* ---------- 땀 크루 ---------- */
 const crewLink = c => `${SITE}?crew=${encodeURIComponent(c)}`;
+/* ---------- 크루 대결 ---------- */
+const mdOf = s => { const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
+const avgOf = (a, ex) => { const e = EX[ex], n = num(a); return (Math.round(n * 10) / 10) + (e ? e.unit : ''); };
+const BATTLE_RULE = '3일 동안 1인당 평균으로 겨뤄요. 진 크루는 이긴 크루가 정한 운동을 2일 동안 해야 하고, 멤버 절반 이상이 못 하면 크루 이름이 2일 동안 바뀌어요.';
+function exOptions(sel) { return EX_ORDER.map(k => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(exName(k))}</option>`).join(''); }
+function challengeForm(title) {
+  return `<div class="bat"><b>${title}</b><p class="hint">${BATTLE_RULE}</p>
+    <div class="crow"><input id="batCode" type="text" maxlength="6" placeholder="상대 크루 초대 코드" aria-label="상대 크루 초대 코드" autocapitalize="characters"><select id="batEx" aria-label="대결 종목">${exOptions('push')}</select></div>
+    <div class="crow"><button class="go wide" id="batGo">도전하기</button></div></div>`;
+}
+function battleHtml() {
+  const b = battle;
+  if (!b) return challengeForm('다른 크루와 대결');
+  const ex = b.exercise, them = esc(b.them.name), us = esc(b.us.name);
+  if (b.status === 'declined') return `<div class="bat"><p>${them} 크루가 도전을 거절했어요.</p></div>` + challengeForm('다른 크루에 도전');
+  if (b.status === 'pending') {
+    return b.incoming
+      ? `<div class="bat hot"><b>⚔️ ${them} 크루의 도전장</b><p>${esc(exName(ex))} 대결 · 수락하면 오늘부터 3일, 1인당 평균으로 겨뤄요.</p><p class="hint">${BATTLE_RULE}</p>
+          <div class="crow"><button class="go" data-bacc="${b.id}">수락</button><button class="no" data-bdec="${b.id}">거절</button></div></div>`
+      : `<div class="bat"><b>⚔️ ${them} 크루에 ${esc(exName(ex))} 대결 신청</b><p>상대 크루가 수락하기를 기다리는 중이에요. (2일 안에 수락이 없으면 취소돼요)</p>
+          <button class="link" data-bcan="${b.id}">도전 취소</button></div>`;
+  }
+  const ua = num(b.us.avg), ta = num(b.them.avg), max = Math.max(ua, ta, 1);
+  const board = `<div class="vs"><div><span>${us} (${b.us.n}명)</span><i style="width:${Math.round(ua / max * 100)}%"></i><b>${avgOf(ua, ex)}</b></div>
+      <div class="them"><span>${them} (${b.them.n}명)</span><i style="width:${Math.round(ta / max * 100)}%"></i><b>${avgOf(ta, ex)}</b></div></div>`;
+  if (b.status === 'active') {
+    const left = Math.round((Date.parse(b.end_day) - Date.parse(b.today)) / 86400000);
+    return `<div class="bat hot"><b>⚔️ ${esc(exName(ex))} 대결 중 · ${left ? `${left}일 남음` : '오늘 마지막 날'}</b><p class="hint">${esc(mdOf(b.end_day))}까지 · 1인당 평균</p>${board}
+      <div class="crow"><button class="go wide" data-bup="${esc(ex)}">${esc(exName(ex))} 인증해서 점수 올리기</button></div></div>`;
+  }
+  const head = b.result === 'win' ? `🏆 ${them} 크루를 이겼어요!` : b.result === 'lose' ? `${them} 크루에게 졌어요` : `${them} 크루와 무승부!`;
+  let body = '';
+  if (b.status === 'closed') {
+    body = b.result === 'draw' ? '<p>벌칙 없이 끝났어요. 다시 붙어 볼까요?</p>'
+      : b.renamed ? (b.result === 'win' ? '<p>벌칙을 못 해서 상대 크루 이름을 바꿨어요. 2일 뒤 원래대로 돌아가요.</p>' : '<p>벌칙을 못 해서 이름이 2일 동안 바뀌었어요. 다음엔 꼭 이겨요!</p>')
+      : b.pen_met ? `<p>${b.result === 'win' ? '상대 크루가' : '우리 크루가'} 벌칙을 끝까지 해냈어요. 대결 끝!</p>`
+      : '<p>대결이 끝났어요.</p>';
+    return `<div class="bat"><b>${head}</b>${board}${body}</div>` + challengeForm('다음 대결');
+  }
+  // settle
+  if (!b.pen_ex) {
+    body = b.result === 'win'
+      ? `<p>${esc(mdOf(b.pen_deadline))}까지 상대 크루가 2일 동안 할 벌칙 운동을 정해 주세요.</p>
+         <div class="crow"><select id="penEx" aria-label="벌칙 종목">${exOptions(ex)}</select><input id="penAmt" type="number" inputmode="decimal" min="1" placeholder="하루 양" aria-label="벌칙 하루 양"><button class="go" data-bpen="${b.id}">정하기</button></div>
+         <p class="hint">하루 최대 회 200 · km 10 · 분 60 · 초 600</p>`
+      : `<p>상대 크루가 벌칙 운동을 정하고 있어요. (${esc(mdOf(b.pen_deadline))}까지 안 정하면 벌칙 없음)</p>`;
+  } else if (b.pen_met === false) {
+    body = b.result === 'win'
+      ? `<p>${them} 크루가 벌칙을 못 했어요! ${esc(mdOf(b.rename_deadline))}까지 상대 크루 이름을 2일 동안 바꿀 수 있어요. (원래 이름도 함께 보여요)</p>
+         <div class="rnp">${[`루저 크루`, `${b.us.name}의 B팀`, `${b.us.name} 꿈나무`].filter(x => x.length <= 20).map(x => `<button class="chip" data-rnp="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+         <div class="crow"><input id="rnName" type="text" maxlength="20" placeholder="바꿀 이름 (욕설 금지)" aria-label="바꿀 이름"><button class="go" data-brn="${b.id}">바꾸기</button></div>`
+      : `<p>벌칙을 끝까지 못 했어요. 상대 크루가 ${esc(mdOf(b.rename_deadline))}까지 우리 크루 이름을 2일 동안 바꿀 수 있어요.</p>`;
+  } else {
+    const pen = `${esc(exName(b.pen_ex))} 하루 ${esc(fmt(b.pen_amount, b.pen_ex))}`;
+    const inPen = b.today >= b.pen_start && b.today <= b.pen_end;
+    const prog = inPen ? `<p>오늘 ${b.pen_done_today ?? 0}명 완료 · 이틀 모두 ${b.pen_need}명 이상 해야 해요${b.pen_done_first != null ? ` (첫날 ${b.pen_done_first}명 완료)` : ''}</p>` : `<p class="hint">${esc(mdOf(b.pen_start))}부터 시작해요.</p>`;
+    body = b.result === 'lose'
+      ? `<p>벌칙: ${esc(mdOf(b.pen_start))}~${esc(mdOf(b.pen_end))} 매일 <b>${pen}</b></p>${prog}
+         ${inPen ? `<div class="crow"><button class="go wide" data-bpenup="1">벌칙 인증하기</button></div>` : ''}`
+      : `<p>${them} 크루 벌칙: ${esc(mdOf(b.pen_start))}~${esc(mdOf(b.pen_end))} 매일 ${pen}</p>${prog}`;
+  }
+  return `<div class="bat hot"><b>${head}</b>${board}${body}</div>`;
+}
 function renderCrew() {
   const el = $('#crew');
   if (crew === undefined) { el.innerHTML = ''; return; }
@@ -318,11 +382,13 @@ function renderCrew() {
   const ms = crew.members || [], done = ms.filter(m => m.today).length;
   el.innerHTML = `<div class="bud ${done ? 'both' : ''}">
     <h3>땀 크루 · ${esc(crew.name)}</h3>
+    ${crew.alias_until ? `<p class="alias">벌칙으로 바뀐 이름이에요 · 원래 이름 ${esc(crew.real_name)} · ${esc(mdOf(crew.alias_until))}까지</p>` : ''}
     <div class="bs">크루 연속 ${crew.streak}일</div>
     <p>오늘 ${done}/${ms.length}명 인증${done ? '' : ' · 오늘 첫 번째로 크루를 이어 보세요'}</p>
     <div class="duo">${ms.map(m => `<span class="${m.today ? 'ok' : ''}">${esc(m.nickname)}${m.me ? '(나)' : ''} ${m.today ? '완료' : '아직'}</span>`).join('')}</div>
+    ${battleHtml()}
     <div class="row2"><button class="go" id="crewShare">친구 초대 링크 보내기</button></div>
-    <p class="ccode">초대 코드 <b>${esc(crew.code)}</b></p>
+    <p class="ccode">초대 코드 <b>${esc(crew.code)}</b> · 다른 크루와 대결할 때도 이 코드를 알려 주세요</p>
     <button class="link end" id="crewLeave">크루 나가기</button>
   </div>`;
 }
@@ -347,6 +413,36 @@ $('#crew').addEventListener('click', async e => {
       try { await navigator.clipboard.writeText(text); toast('초대 링크를 복사했어요. 카톡에 붙여 넣으세요'); }
       catch (_) { toast(`초대 코드: ${crew.code}`); }
       return;
+    } else if (t.id === 'batGo') {
+      const c = $('#batCode').value.trim();
+      if (!/^[0-9A-Za-z]{6}$/.test(c)) { toast('상대 크루 초대 코드 6자리를 넣어 주세요', true); return; }
+      t.disabled = true; unwrap(await sb.rpc('crew_battle_challenge', { p_code: c, p_exercise: $('#batEx').value }));
+      toast('도전장을 보냈어요! 상대 크루가 수락하면 시작돼요');
+    } else if (t.dataset.bacc || t.dataset.bdec) {
+      const acc = !!t.dataset.bacc;
+      if (acc && !window.confirm('대결을 수락할까요? 오늘부터 3일 동안 겨뤄요.')) return;
+      t.disabled = true; unwrap(await sb.rpc('crew_battle_respond', { p_id: +(t.dataset.bacc || t.dataset.bdec), p_accept: acc }));
+      toast(acc ? '대결 시작! 3일 동안 힘내요' : '도전을 거절했어요');
+    } else if (t.dataset.bcan) {
+      t.disabled = true; unwrap(await sb.rpc('crew_battle_cancel', { p_id: +t.dataset.bcan })); toast('도전을 취소했어요');
+    } else if (t.dataset.bup) {
+      openSheet(t.dataset.bup, null, '크루 대결 점수에 들어가요. 우리 크루 평균을 올려 보세요!'); return;
+    } else if (t.dataset.bpenup) {
+      openSheet(battle.pen_ex, battle.pen_amount, `벌칙 운동이에요. 오늘 하루 ${exName(battle.pen_ex)} ${fmt(battle.pen_amount, battle.pen_ex)} 이상 (나눠 올려도 합쳐져요)`); return;
+    } else if (t.dataset.bpen) {
+      const a = Number($('#penAmt').value);
+      if (!(a > 0)) { toast('벌칙 하루 양을 넣어 주세요', true); return; }
+      if (!window.confirm(`상대 크루가 2일 동안 매일 ${exName($('#penEx').value)} ${fmt(a, $('#penEx').value)}를 해야 해요. 정할까요?`)) return;
+      t.disabled = true; unwrap(await sb.rpc('crew_battle_penalty', { p_id: +t.dataset.bpen, p_exercise: $('#penEx').value, p_amount: a }));
+      toast('벌칙을 정했어요. 내일부터 2일이에요');
+    } else if (t.dataset.rnp) {
+      $('#rnName').value = t.dataset.rnp; return;
+    } else if (t.dataset.brn) {
+      const n = $('#rnName').value.trim().replace(/\s+/g, ' ');
+      if (!/^[0-9A-Za-z가-힣 ]{1,20}$/.test(n)) { toast('이름은 20자 이내 한글·영문·숫자로 써 주세요', true); return; }
+      if (!window.confirm(`상대 크루 이름을 2일 동안 "${n}"(으)로 바꿀까요? 한 번만 할 수 있어요.`)) return;
+      t.disabled = true; unwrap(await sb.rpc('crew_battle_rename', { p_id: +t.dataset.brn, p_name: n }));
+      toast('이름을 바꿨어요. 2일 뒤 원래대로 돌아가요');
     } else if (t.id === 'crewLeave') {
       if (!window.confirm('크루에서 나갈까요?')) return;
       unwrap(await sb.rpc('crew_leave')); toast('크루에서 나왔어요');
@@ -504,7 +600,7 @@ function cheerHtml() {
                      : `<b>${esc(c.nickname)}</b>님이 ${when} <b>${c.n}일 연속</b>을 달성했어요`;
     return `<div class="cheer" role="status"><i aria-hidden="true">🔥<b>${c.n}</b></i>
       <p>${msg}<small>${c.me ? '프로필에 하이라이트가 생겼어요' : '나도 같이 이어 가 볼까요?'}</small></p>
-      <div class="cbtns"><button class="link" data-profile="${c.user_id}">${c.me ? '내 하이라이트' : '프로필 보기'}</button><button class="link cx" data-cheerx="${esc(k)}" aria-label="축하 카드 닫기">닫기</button></div></div>`;
+      <div class="cbtns">${!c.me && c.exercise ? `<button class="go sm" data-follow="${esc(k)}">나도 오늘 할래</button>` : ''}<button class="link" data-profile="${c.user_id}">${c.me ? '내 하이라이트' : '프로필 보기'}</button><button class="link cx" data-cheerx="${esc(k)}" aria-label="축하 카드 닫기">닫기</button></div></div>`;
   }).join('');
 }
 function kstDay() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
@@ -632,6 +728,9 @@ async function feedClick(e) {
   try {
     if (t.dataset.cheerx) {
       cheerHide(t.dataset.cheerx); renderFeed(); return;
+    } else if (t.dataset.follow) {
+      const c = cheers.find(x => x.user_id + ':' + x.n + ':' + x.day === t.dataset.follow); if (!c) return;
+      openSheet(c.exercise, c.amount, `${c.nickname}님의 ${c.n}일 연속을 축하하며, 같은 ${exName(c.exercise)} ${fmt(c.amount, c.exercise)} 이상 해 볼까요? (그 이상이면 ${c.nickname}님이 물들인 사람으로 기록돼요)`, c.wid); return;
     } else if (t.dataset.profile) {
       openProfile(t.dataset.profile); return;
     } else if (t.dataset.like) {

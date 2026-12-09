@@ -79,6 +79,22 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pvid{position:absolute;right:6px;top:4px;color:#fff;font-style:normal;font-size:14px;text-shadow:0 1px 3px #000}
 .pempty{grid-column:1/-1;text-align:center;padding:30px 0}
 #pDetail .post{margin:8px -18px 0}
+.alias{margin:2px 0 0;font-size:12px;color:var(--fire)}
+.bat{margin-top:12px;padding:12px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
+.bat.hot{border-color:rgba(255,77,46,.5)}
+.bat>b{display:block;font-size:15px}
+.bat p{margin:6px 0 0;font-size:14px}
+.bat select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:inherit;padding:0 10px;font:inherit}
+.bat .wide{flex:1}
+.vs{margin-top:10px;display:grid;gap:8px}
+.vs div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;font-size:13px}
+.vs i{grid-column:1;height:10px;border-radius:6px;background:var(--fire);min-width:4px}
+.vs .them i{background:var(--mute)}
+.vs b{grid-row:1/3;grid-column:2;font-size:16px}
+.rnp{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;background:var(--card);color:inherit;border:1px solid var(--line);font-size:13px}
+.go.sm{min-height:36px;padding:0 12px;font-size:13px}
+.cbtns{align-items:center}
 .cheer{display:flex;gap:12px;align-items:center;background:linear-gradient(120deg,rgba(255,77,46,.16),rgba(255,179,71,.12));border:1px solid rgba(255,77,46,.35);border-radius:18px;padding:12px 14px;margin:0 0 12px;flex-wrap:wrap}
 .cheer>i{flex:0 0 52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:18px;line-height:1;background:radial-gradient(circle at 50% 70%,#ffb347,var(--fire) 70%);color:#fff;text-align:center}
 .cheer>i b{display:block;font-size:15px}
