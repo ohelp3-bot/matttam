@@ -141,7 +141,7 @@ function renderGateList() {
   const up = EX_ORDER.some(k => entryOf(k) > EX[k].min);
   $('#gateList').innerHTML = EX_ORDER.map(k => `<li>${esc(EX[k].name)} ${esc(fmt(entryOf(k), k))}${entryOf(k) > EX[k].min ? ' <small class="upm">내 기준</small>' : ''}</li>`).join('')
     + '<li>직접 만든 종목: 10회 · 5분 · 60초 · 1km</li>';
-  $('#diffBtn').textContent = up ? '내 입장 난이도 바꾸기 (올려 둠)' : '내 입장 난이도 올리기';
+  $('#diffBtn').textContent = up ? '🔥 내 입장 난이도 바꾸기 (올려 둠)' : '🔥 내 입장 난이도 올리기 · 더 세게 도전';
 }
 const ENTRY_CAP = { '회': 1000, 'km': 50, '분': 300, '초': 3600 };
 function openDiff() {

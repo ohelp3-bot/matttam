@@ -90,6 +90,7 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pduel{margin-left:auto}
 .pduing{margin-left:auto;font-size:12px}
 .pduel+.pfbtn,.pduing+.pfbtn{margin-left:0}
+.diffhi{min-height:46px;margin:2px 0 10px;border-radius:14px;background:rgba(255,77,46,.12);color:var(--fire);border:2px solid var(--fire);font-weight:800;font-size:15px}
 .upm{color:var(--fire);font-size:11px;font-weight:700}
 .dmult{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .drow{display:grid;grid-template-columns:1fr 110px 28px;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
