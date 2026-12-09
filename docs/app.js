@@ -18,7 +18,7 @@ let me = null;
 let EX = {}, EX_ORDER = [];
 let status = { entered: false, rested: false, passes_left: 2, points: 0, today: {} };
 let posts = [], comments = {}, sentMap = {}, inbox = [];
-let myEntry = {}, duels = [];
+let myEntry = {}, duels = [], legend = null, bet = null;
 let cheers = [], battle = null, following = [], msgs = { unread: 0, items: [] }, feedTab = 'all';
 const openMsg = new Set();
 let badges = null, buddy = null, crew = undefined, cond = null;
@@ -203,10 +203,10 @@ async function loadAll() {
   do {
   pending = false;
   try {
-    const [st, inv, fd, bd, bu, cw, cd, ch, bt, fw, mg, en, du] = await Promise.all([
+    const [st, inv, fd, bd, bu, cw, cd, ch, bt, fw, mg, en, du, lg, bb] = await Promise.all([
       sb.rpc('my_status'), sb.rpc('my_invites'),
       sb.from('feed').select('*').order('created_at', { ascending: false }).limit(60),
-      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle'), sb.rpc('my_following'), sb.rpc('my_messages'), sb.rpc('my_entry'), sb.rpc('my_duels')
+      sb.rpc('my_badges'), sb.rpc('my_buddy'), sb.rpc('my_crew'), sb.rpc('my_condition'), sb.rpc('recent_highlights'), sb.rpc('my_battle'), sb.rpc('my_following'), sb.rpc('my_messages'), sb.rpc('my_entry'), sb.rpc('my_duels'), sb.rpc('legends'), sb.rpc('my_bet')
     ]);
     status = unwrap(st); inbox = unwrap(inv) || []; posts = unwrap(fd) || [];
     if (!bd.error) badges = bd.data;
@@ -219,6 +219,8 @@ async function loadAll() {
     if (!mg.error) msgs = mg.data || { unread: 0, items: [] };
     if (!en.error) { myEntry = en.data || {}; renderGateList(); }
     if (!du.error) duels = du.data || [];
+    if (!lg.error) { legend = lg.data; crownNews(); }
+    if (!bb.error) bet = bb.data;
     if ([...posts, ...inbox].some(p => !EX[p.exercise]) || Object.keys(status.today || {}).some(k => !EX[k])) await loadExercises();
     const ids = posts.map(p => p.id), mine = posts.filter(p => p.user_id === me.id).map(p => p.id);
     const [cm, si] = await Promise.all([
@@ -357,6 +359,57 @@ function renderChar() {
   </div>`;
 }
 
+/* ---------- 땀 레전드 (90일 동안 가장 꾸준한 사람의 왕관) ---------- */
+const CROWN_KEY = 'matttam_crowns';
+function crownNews() {
+  if (!legend || !me) return;
+  const now = legend.mine || [];
+  let before = null;
+  try { before = JSON.parse(localStorage.getItem(CROWN_KEY + ':' + me.id) || 'null'); } catch (_) {}
+  try { localStorage.setItem(CROWN_KEY + ':' + me.id, JSON.stringify(now)); } catch (_) {}
+  if (!before) return;
+  const lost = before.filter(x => !now.includes(x)), got = now.filter(x => !before.includes(x));
+  if (lost.length) {
+    const it = (legend.items || []).find(i => i.exercise === lost[0]);
+    toast(`${exName(lost[0])} 왕관을 ${it ? it.nickname + '님에게 ' : ''}빼앗겼어요!${it ? ` ${it.need}일 더 하면 되찾아요` : ''}`, true);
+  } else if (got.length) toast(`👑 ${exName(got[0])} 땀 레전드가 됐어요!`);
+}
+function renderLegend() {
+  const el = $('#legend');
+  if (!legend || legend.locked) { el.innerHTML = ''; return; }
+  const it = (legend.items || []).slice(0, 5);
+  if (!it.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="bud"><h3>땀 레전드 👑</h3><p class="hint">종목마다 최근 90일 동안 운동한 날이 가장 많은 사람이 왕관을 써요. 빠른 사람이 아니라 꾸준한 사람이 이겨요.</p>
+    ${it.map(i => `<div class="lgr${i.me ? ' mine' : ''}"><span class="lgx">${esc(exName(i.exercise))}</span>
+      <span class="lgw">${i.me ? '👑 내가 레전드' : `👑 ${esc(i.nickname)}`} <small>${i.days}일</small></span>
+      <span class="lgn">${i.me ? '지키는 중' : i.my_days ? `나 ${i.my_days}일 · <b>${i.need}일 더</b>` : `<b>${i.need}일</b> 하면 왕관`}</span></div>`).join('')}</div>`;
+}
+/* ---------- 연속 내기 ---------- */
+function renderBet() {
+  const el = $('#bet'), b = bet; if (!b) { el.innerHTML = ''; return; }
+  const pts = b.points ?? 0;
+  if (!b.status || b.status !== 'active') {
+    const res = b.status === 'won' ? `<p class="betok">🎉 7일 연속 성공! +${b.reward}P 받았어요</p>` : b.status === 'lost' ? '<p class="betno">하루가 비어서 지난 내기는 실패했어요. 다시 도전해요!</p>' : '';
+    el.innerHTML = `<div class="bud"><h3>연속 내기</h3>${res}
+      <p>오늘부터 7일 연속 하겠다고 땀 포인트를 걸어요. 성공하면 <b>건 포인트 2배 + 10P</b>, 하루라도 빠지면 건 포인트를 잃어요. (휴식일 패스 날도 인정)</p>
+      <div class="rnp">${[0, 10, 30, 50].map(v => `<button class="chip" data-bet="${v}" ${v > pts ? 'disabled' : ''}>${v ? v + 'P 걸기' : '포인트 없이 약속'}</button>`).join('')}</div>
+      <p class="hint">지금 내 땀 포인트 ${pts}P</p></div>`;
+    return;
+  }
+  const done = (b.days || []).filter(d => d.done).length, todayDone = (b.days || []).some(d => d.day === b.today && d.done);
+  el.innerHTML = `<div class="bud both"><h3>연속 내기 · ${done}/7일</h3>
+    <div class="dots">${(b.days || []).map(d => `<i class="${d.done ? 'on' : d.day < b.today ? 'miss' : d.day === b.today ? 'now' : ''}" title="${esc(mdOf(d.day))}"></i>`).join('')}</div>
+    <p>${esc(mdOf(b.end_day))}까지 매일 하면 <b>+${b.reward}P</b>${b.stake ? ` (건 포인트 ${b.stake}P)` : ''}</p>
+    ${todayDone ? '<p class="hint">오늘 칸 채웠어요 ✓</p>' : '<p class="betno">오늘 아직 안 했어요. 오늘이 지나면 내기 실패예요!</p>'}</div>`;
+}
+$('#bet').addEventListener('click', async e => {
+  const t = e.target.closest('[data-bet]'); if (!t || t.disabled) return;
+  const v = +t.dataset.bet;
+  if (!window.confirm(v ? `${v}P를 걸고 오늘부터 7일 연속 약속할까요? 하루라도 빠지면 ${v}P를 잃어요.` : '오늘부터 7일 연속 약속할까요? 성공하면 10P를 받아요.')) return;
+  t.disabled = true;
+  try { unwrap(await sb.rpc('bet_start', { p_stake: v })); toast('약속했어요! 7일 동안 매일 땀 흘려요'); await loadAll(); }
+  catch (x) { toast(friendly(x), true); t.disabled = false; }
+});
 /* ---------- 1:1 대결 ---------- */
 const DUEL_RULE = '수락한 날부터 3일, 그 종목 합계가 많은 사람이 이겨요. 진 사람은 이긴 사람이 정한 운동을 2일 동안 해야 하고, 못 하면 이긴 사람이 2일 동안 칭호를 붙일 수 있어요.';
 function duelHtml(d) {
@@ -683,9 +736,9 @@ function renderMine() {
   renderBadges();
   renderStreak();
   renderChar();
-  renderCrew(); renderDuels();
+  renderCrew(); renderDuels(); renderLegend(); renderBet();
   renderBuddy();
-  $('#pts').textContent = (status.points || 0) + 'P';
+  $('#pts').textContent = (bet && bet.points != null ? bet.points : status.points || 0) + 'P';
   const t = status.today || {}, ks = Object.keys(t);
   $('#mine').innerHTML = ks.length
     ? ks.map(k => `<span class="chip">${esc(exName(k))} <b>${esc(fmt(t[k], k))}</b></span>`).join('')
@@ -824,6 +877,7 @@ function renderProfile() {
       <div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>
       <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
         <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
+        ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>
     ${introHtml(d)}
