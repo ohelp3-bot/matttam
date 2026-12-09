@@ -52,6 +52,13 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .bud .row2{display:flex;gap:8px;margin-top:10px}
 .bud .row2 button{flex:1}
 .bud .end{display:block;margin:8px 0 0 auto}
+.chr{display:flex;gap:12px;align-items:center}
+.chimg{flex:0 0 88px}
+.chimg svg{width:88px;height:96px;display:block}
+.chtxt{flex:1}
+.chtxt h3 span{color:var(--fire);font-size:15px}
+.chtxt .chline{color:var(--ink);margin:2px 0 0}
+.chtxt .bar{margin:8px 0 4px}
 .crow{display:flex;gap:8px;margin-top:10px}
 .crow input{flex:1;min-width:0;margin:0}
 .crow button{min-height:44px;padding:0 14px;white-space:nowrap}
