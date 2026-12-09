@@ -108,6 +108,7 @@
     </div>
     <label for="amt" id="amtL">개수</label>
     <div class="row"><input id="amt" type="number" inputmode="decimal" min="0"><span class="unit" id="unit">회</span></div>
+    <button type="button" class="no wide" id="guideBtn">가이드·박자 켜고 같이하기</button>
     <label for="file" id="fileL">인증 사진 또는 영상</label>
     <div class="file">
       <span id="fileHint"></span>
@@ -135,6 +136,23 @@
     <div class="btns"><button type="button" class="no" id="icopy">문구 복사</button><button type="submit" class="go" id="isend">초대 보내기</button></div>
     <div class="btns"><button type="button" class="no" id="icancel">닫기</button></div>
   </form>
+</div>
+
+<!-- 같이 운동하기 -->
+<div class="sheet" id="wsheet" role="dialog" aria-modal="true" aria-labelledby="wT">
+  <div class="panel wpanel">
+    <h2 id="wT">같이 운동하기</h2>
+    <p class="hint" id="wHint"></p>
+    <div class="wstage"><div class="wguide paused" id="wGuide"></div></div>
+    <video id="wCam" playsinline muted hidden></video>
+    <div class="wcount"><b class="big" id="wNow">0</b> <span id="wGoal"></span></div>
+    <div class="wtempo" id="wTempo" role="group" aria-label="박자 빠르기"><button type="button" data-tempo="3">느리게</button><button type="button" data-tempo="2" class="on">보통</button><button type="button" data-tempo="1.2">빠르게</button></div>
+    <label class="wchk"><input type="checkbox" id="wVoice" checked> 숫자 소리로 세어 주기</label>
+    <label class="wchk"><input type="checkbox" id="wRec"> <span id="wRecL"></span></label>
+    <p class="msg" id="wMsg" aria-live="polite"></p>
+    <div class="btns"><button type="button" class="no" id="wClose">닫기</button><button type="button" class="no" id="wStop">여기까지 하기</button><button type="button" class="go" id="wStart">시작</button></div>
+    <button type="button" class="go wide" id="wDone" hidden>인증하러 가기</button>
+  </div>
 </div>
 
 <!-- 땀 짝꿍 찾기 -->

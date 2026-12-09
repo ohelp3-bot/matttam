@@ -59,6 +59,38 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .chtxt h3 span{color:var(--fire);font-size:15px}
 .chtxt .chline{color:var(--ink);margin:2px 0 0}
 .chtxt .bar{margin:8px 0 4px}
+.wstage{border-radius:18px;overflow:hidden;background:var(--soft)}
+.wguide{--dur:2s}
+.wguide svg{width:100%;max-height:230px;display:block}
+.wguide video{width:100%;max-height:300px;object-fit:cover;display:block;background:#000}
+#wCam{width:100%;max-height:240px;object-fit:cover;display:block;transform:scaleX(-1);margin-top:8px;border-radius:14px;background:#000}
+.wcount{text-align:center;margin:6px 0}
+.wcount b{font-size:64px;line-height:1;color:var(--fire)}
+.wcount span{font-size:18px;color:var(--mute)}
+.wtempo{display:flex;gap:8px;margin:4px 0 8px}
+.wtempo button{flex:1;background:transparent;border:1px solid var(--line);color:var(--ink)}
+.wtempo button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.wchk{display:flex;gap:10px;align-items:center;font-weight:400;margin:6px 0}
+.wchk input{width:20px;height:20px;flex:0 0 20px;accent-color:var(--fire)}
+.wguide.paused *{animation-play-state:paused!important}
+.g-push .pu-body{transform-origin:168px 118px;animation:gpu var(--dur) ease-in-out infinite}
+.g-push .pu-arm{transform-origin:64px 126px;animation:gpa var(--dur) ease-in-out infinite}
+.g-squat .sq-up{animation:gsq var(--dur) ease-in-out infinite}
+.g-squat .sq-legs{transform-origin:100px 140px;animation:gsl var(--dur) ease-in-out infinite}
+.g-pull .pl-body{animation:gpl var(--dur) ease-in-out infinite}
+.g-pull .pl-arms{transform-origin:100px 20px;animation:gpla var(--dur) ease-in-out infinite}
+.g-rope .rp-body{animation:grb var(--dur) ease-in-out infinite}
+.g-rope .rp-rope{transform-origin:100px 84px;animation:grr var(--dur) linear infinite}
+.g-bob .bb{animation:gbb var(--dur) ease-in-out infinite}
+@keyframes gpu{50%{transform:rotate(-11deg)}}
+@keyframes gpa{50%{transform:scaleY(.45)}}
+@keyframes gsq{50%{transform:translateY(22px)}}
+@keyframes gsl{50%{transform:scaleY(.4)}}
+@keyframes gpl{50%{transform:translateY(-34px)}}
+@keyframes gpla{50%{transform:scaleY(.5)}}
+@keyframes grb{50%{transform:translateY(-12px)}}
+@keyframes grr{50%{transform:scaleY(-1)}}
+@keyframes gbb{50%{transform:translateY(5px)}}
 .crow{display:flex;gap:8px;margin-top:10px}
 .crow input{flex:1;min-width:0;margin:0}
 .crow button{min-height:44px;padding:0 14px;white-space:nowrap}

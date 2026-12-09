@@ -499,6 +499,7 @@ function renderFeed() {
       </div>
       ${ok ? '' : `<div class="lock">이 글에 응원·댓글을 남기려면 오늘 <b>${esc(need)} 이상</b> 인증이 필요해요.<button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하고 인증하기</button></div>`}
       ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
+      ${!mine && p.media_type === 'video' && EX[p.exercise] && !EX[p.exercise].track && urls[p.media_path] ? `<button class="invbtn" data-together="${p.id}">이 영상이랑 같이하기</button>` : ''}
       ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
       ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
       ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
@@ -523,6 +524,9 @@ $('#feed').addEventListener('click', async e => {
     } else if (t.dataset.unlock) {
       const p = find(t.dataset.unlock);
       openSheet(p.exercise, p.amount, `${p.nickname}님 글에 반응하려면 ${exName(p.exercise)} ${fmt(p.amount, p.exercise)} 이상 인증해야 해요.`, p.id);
+    } else if (t.dataset.together) {
+      const p = find(t.dataset.together);
+      openWorkout({ ex: p.exercise, info: EX[p.exercise], goal: p.amount, insp: p.id, friend: urls[p.media_path]?.url, friendName: p.nickname });
     } else if (t.dataset.invite) {
       openInvite(find(t.dataset.invite));
     } else if (t.dataset.del) {
@@ -578,6 +582,7 @@ function syncUnit() {
   const e = curInfo();
   $('#unit').textContent = e.unit; $('#amt').step = e.track ? '0.1' : '1';
   $('#amtL').textContent = e.track ? '거리' : e.unit === '회' ? '개수' : '시간';
+  show($('#guideBtn'), !e.track);
   $('#fileL').textContent = e.track ? '트래킹 기록 화면 (캡처 사진)' : '인증 사진 또는 영상';
   $('#fileHint').textContent = e.track ? '러닝·자전거 앱에서 거리와 시간이 보이는 화면을 캡처해 올려요' : `운동하는 모습의 사진, 또는 ${MAX_VIDEO_SEC}초 이하·20MB 이하 영상`;
   $('#file').accept = e.track ? 'image/*' : 'image/*,video/*';
@@ -612,7 +617,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -692,6 +697,161 @@ $('#form').addEventListener('submit', async e => {
     if (path) await sb.storage.from('proofs').remove([path]);
   }
   btn.disabled = false; btn.textContent = '인증 올리기';
+});
+
+/* ---------- 같이 운동하기 (가이드·박자·친구 영상·녹화) ---------- */
+const SK = '#f3c7a1', NV = '#1b2a6b', DK = '#141a33', FR = '#ff4d2e';
+const faceSvg = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="16" fill="${SK}"></circle><rect x="${cx - 17}" y="${cy - 11}" width="34" height="5" rx="2.5" fill="${FR}"></rect><circle cx="${cx - 6}" cy="${cy + 2}" r="2" fill="${DK}"></circle><circle cx="${cx + 6}" cy="${cy + 2}" r="2" fill="${DK}"></circle><path d="M${cx - 5} ${cy + 8} q5 4 10 0" stroke="${DK}" stroke-width="2" fill="none" stroke-linecap="round"></path>`;
+const GUIDES = {
+  push: { tip: '허리를 일자로, 가슴이 바닥 가까이 내려가요', svg: `<svg viewBox="0 0 200 150" aria-hidden="true"><line x1="20" y1="128" x2="186" y2="128" stroke="#d9d4c8" stroke-width="4" stroke-linecap="round"></line><line class="pu-arm" x1="64" y1="90" x2="64" y2="126" stroke="${SK}" stroke-width="7" stroke-linecap="round"></line><g class="pu-body"><path d="M52 86 L168 118" stroke="${NV}" stroke-width="16" stroke-linecap="round"></path><circle cx="38" cy="80" r="13" fill="${SK}"></circle><rect x="26" y="70" width="25" height="5" rx="2.5" fill="${FR}"></rect><circle cx="33" cy="81" r="2" fill="${DK}"></circle></g></svg>` },
+  squat: { tip: '무릎은 발끝 방향, 엉덩이를 뒤로 빼요', svg: `<svg viewBox="0 0 200 150" aria-hidden="true"><line x1="40" y1="140" x2="160" y2="140" stroke="#d9d4c8" stroke-width="4" stroke-linecap="round"></line><g class="sq-legs"><rect x="86" y="104" width="11" height="36" rx="5" fill="${DK}"></rect><rect x="103" y="104" width="11" height="36" rx="5" fill="${DK}"></rect></g><g class="sq-up"><rect x="80" y="70" width="40" height="38" rx="14" fill="${NV}"></rect><rect x="68" y="78" width="64" height="9" rx="4.5" fill="${SK}"></rect>${faceSvg(100, 52)}</g></svg>` },
+  pull: { tip: '반동 없이, 턱이 바 위로 올라가게', svg: `<svg viewBox="0 0 200 150" aria-hidden="true"><line x1="40" y1="18" x2="160" y2="18" stroke="#6b7088" stroke-width="6" stroke-linecap="round"></line><g class="pl-arms"><line x1="86" y1="20" x2="86" y2="94" stroke="${SK}" stroke-width="7" stroke-linecap="round"></line><line x1="114" y1="20" x2="114" y2="94" stroke="${SK}" stroke-width="7" stroke-linecap="round"></line></g><g class="pl-body"><rect x="83" y="88" width="34" height="34" rx="12" fill="${NV}"></rect><rect x="88" y="120" width="10" height="22" rx="5" fill="${DK}"></rect><rect x="102" y="120" width="10" height="22" rx="5" fill="${DK}"></rect>${faceSvg(100, 74)}</g></svg>` },
+  rope: { tip: '발끝으로 가볍게, 손목으로 돌려요', svg: `<svg viewBox="0 0 200 150" aria-hidden="true"><line x1="40" y1="142" x2="160" y2="142" stroke="#d9d4c8" stroke-width="4" stroke-linecap="round"></line><ellipse class="rp-rope" cx="100" cy="84" rx="52" ry="58" stroke="${FR}" stroke-width="3" fill="none"></ellipse><g class="rp-body"><rect x="82" y="66" width="36" height="36" rx="13" fill="${NV}"></rect><rect x="74" y="74" width="10" height="24" rx="5" fill="${SK}"></rect><rect x="116" y="74" width="10" height="24" rx="5" fill="${SK}"></rect><rect x="88" y="100" width="10" height="30" rx="5" fill="${DK}"></rect><rect x="102" y="100" width="10" height="30" rx="5" fill="${DK}"></rect>${faceSvg(100, 48)}</g></svg>` },
+  bob: { tip: '자세를 지키며 박자에 맞춰 해요', svg: `<svg viewBox="0 0 200 150" aria-hidden="true"><line x1="40" y1="142" x2="160" y2="142" stroke="#d9d4c8" stroke-width="4" stroke-linecap="round"></line><g class="bb"><rect x="82" y="66" width="36" height="40" rx="13" fill="${NV}"></rect><rect x="74" y="72" width="10" height="28" rx="5" fill="${SK}"></rect><rect x="116" y="72" width="10" height="28" rx="5" fill="${SK}"></rect><rect x="88" y="104" width="10" height="36" rx="5" fill="${DK}"></rect><rect x="102" y="104" width="10" height="36" rx="5" fill="${DK}"></rect>${faceSvg(100, 48)}</g></svg>` }
+};
+const COUNT_WORDS = ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+const W = { on: false };
+let actx = null;
+function beep(freq, dur = 0.08) {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.15; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (_) { /* 소리 없이 계속 */ }
+}
+function speak(t) {
+  if (!$('#wVoice').checked || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.15; speechSynthesis.speak(u); } catch (_) { /* 무시 */ }
+}
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function wDraw() {
+  const timed = W.unit === '분' || W.unit === '초';
+  $('#wNow').textContent = timed ? mmss(W.n) : W.n;
+  $('#wGoal').textContent = timed ? `/ ${mmss(W.goal)}` : `/ ${W.goal}${W.unit}`;
+}
+function openWorkout(o) {
+  closeWorkout();
+  const info = o.info, timed = info.unit === '분' || info.unit === '초';
+  Object.assign(W, { on: true, ex: o.ex, info, unit: info.unit, insp: o.insp || null, fromSheet: !!o.fromSheet, friend: o.friend || null,
+    goal: timed ? Math.max(5, Math.round(num(o.goal || (info.unit === '분' ? 1 : 30)) * (info.unit === '분' ? 60 : 1))) : Math.max(1, Math.round(num(o.goal || 10))),
+    n: 0, per: 2, running: false, done: false, blob: null, mime: '', chunks: [], rec: null, stream: null });
+  if (timed) W.per = 1;
+  $('#wT').textContent = o.friend ? `${o.friendName}님 영상이랑 같이하기` : `${info.name} 가이드와 같이하기`;
+  const g = GUIDES[o.ex] || GUIDES.bob;
+  $('#wHint').textContent = o.friend ? '친구 영상은 소리 없이 반복 재생돼요. 박자 소리에 맞춰 같이 해요.' : g.tip;
+  $('#wGuide').className = `wguide paused g-${GUIDES[o.ex] ? o.ex : 'bob'}`;
+  $('#wGuide').innerHTML = o.friend ? `<video src="${esc(o.friend)}" loop muted playsinline preload="auto"></video>` : g.svg;
+  show($('#wTempo'), !timed);
+  for (const b of document.querySelectorAll('#wTempo button')) b.classList.toggle('on', b.dataset.tempo === '2');
+  $('#wRec').checked = false; $('#wRec').disabled = !(navigator.mediaDevices && window.MediaRecorder);
+  $('#wRecL').textContent = $('#wRec').disabled ? '이 브라우저에서는 녹화를 할 수 없어요' : `내 모습 찍어서 바로 인증하기 (처음 ${MAX_VIDEO_SEC}초 녹화, 올리기 전까지 폰 밖으로 안 나가요)`;
+  $('#wMsg').textContent = ''; $('#wStart').textContent = '시작'; show($('#wStart'), true); show($('#wDone'), false);
+  wDraw();
+  $('#wsheet').classList.add('open');
+}
+function wStopTimers() { clearTimeout(W.t); clearTimeout(W.half); }
+function wLoop() {
+  const per = W.per * 1000, timed = W.unit === '분' || W.unit === '초';
+  if (!timed) W.half = setTimeout(() => beep(440), per / 2);
+  W.t = setTimeout(() => {
+    if (!W.running) return;
+    W.n++;
+    if (timed) { const left = W.goal - W.n; beep(left % 10 === 0 ? 880 : 520, 0.05); if (left > 0 && left % 10 === 0) speak(`${left}초 남았어요`); }
+    else { beep(880); speak(W.n <= 10 ? COUNT_WORDS[W.n - 1] : String(W.n)); }
+    wDraw();
+    if (W.n >= W.goal) wFinish(); else wLoop();
+  }, per);
+}
+async function startRec() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } }, audio: false });
+  W.stream = stream;
+  const v = $('#wCam'); v.srcObject = stream; show(v, true); await v.play().catch(() => {});
+  const type = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  if (!type) throw new Error('이 휴대폰에서는 녹화가 안 돼요');
+  W.mime = type.split(';')[0]; W.chunks = [];
+  const r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2500000 });
+  r.ondataavailable = e => { if (e.data && e.data.size) W.chunks.push(e.data); };
+  r.start(1000); W.rec = r;
+  W.recStop = setTimeout(() => { stopRec(); $('#wMsg').textContent = `녹화는 ${MAX_VIDEO_SEC}초까지만 해요. 운동은 계속하세요!`; }, MAX_VIDEO_SEC * 1000 - 500);
+}
+function stopRec() {
+  return new Promise(res => {
+    clearTimeout(W.recStop);
+    const r = W.rec;
+    if (!r || r.state === 'inactive') { res(); return; }
+    r.onstop = () => { if (W.chunks.length) W.blob = new Blob(W.chunks, { type: W.mime }); W.rec = null; res(); };
+    r.stop();
+  });
+}
+function stopCam() {
+  if (W.stream) for (const t of W.stream.getTracks()) t.stop();
+  W.stream = null; const v = $('#wCam'); v.srcObject = null; show(v, false);
+}
+async function wStart() {
+  if (W.done) return;
+  if (W.running) { W.running = false; wStopTimers(); $('#wGuide').classList.add('paused'); $('#wGuide').querySelector('video')?.pause(); $('#wStart').textContent = '계속'; return; }
+  try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); await actx.resume(); } catch (_) { /* 무시 */ }
+  if ($('#wRec').checked && !W.rec && !W.blob) {
+    try { await startRec(); $('#wRec').disabled = true; }
+    catch (x) { $('#wRec').checked = false; stopCam(); $('#wMsg').textContent = '카메라를 쓸 수 없어서 녹화 없이 진행해요. (' + friendly(x) + ')'; }
+  }
+  $('#wGuide').style.setProperty('--dur', W.per + 's');
+  $('#wGuide').classList.remove('paused');
+  const fv = $('#wGuide').querySelector('video'); if (fv) fv.play().catch(() => {});
+  W.running = true; $('#wStart').textContent = '일시정지';
+  if (!W.n) speak('시작');
+  wLoop();
+}
+async function wFinish() {
+  W.running = false; W.done = true; wStopTimers();
+  $('#wGuide').classList.add('paused'); $('#wGuide').querySelector('video')?.pause();
+  await stopRec(); stopCam();
+  beep(1200, 0.25); speak('완료! 수고했어요');
+  const amt = wAmount();
+  show($('#wStart'), false); show($('#wDone'), true);
+  $('#wDone').textContent = W.blob ? `녹화 영상으로 인증하기 (${fmtU(amt, W.unit)})` : `인증하러 가기 (${fmtU(amt, W.unit)})`;
+}
+const wAmount = () => W.unit === '분' ? Math.round(W.n / 6) / 10 : W.n;
+function closeWorkout() {
+  if (!W.on) return;
+  W.running = false; wStopTimers();
+  if (W.rec) { try { W.rec.onstop = null; W.rec.stop(); } catch (_) { /* 무시 */ } W.rec = null; }
+  clearTimeout(W.recStop); stopCam();
+  try { window.speechSynthesis?.cancel(); } catch (_) { /* 무시 */ }
+  $('#wGuide').innerHTML = '';
+  $('#wsheet').classList.remove('open');
+  W.on = false;
+}
+function attachRecording(blob, mime) {
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  file = { f: new File([blob], `together-${Date.now()}.${ext}`, { type: mime }), kind: 'video' };
+  const u = URL.createObjectURL(blob);
+  $('#prev').innerHTML = `<video src="${u}" controls playsinline muted></video>`;
+  $('#err').textContent = '';
+}
+$('#wTempo').addEventListener('click', e => {
+  const b = e.target.closest('[data-tempo]'); if (!b) return;
+  W.per = +b.dataset.tempo;
+  for (const x of document.querySelectorAll('#wTempo button')) x.classList.toggle('on', x === b);
+  $('#wGuide').style.setProperty('--dur', W.per + 's');
+});
+$('#wStart').addEventListener('click', wStart);
+$('#wStop').addEventListener('click', () => { if (W.n > 0 && !W.done) wFinish(); });
+$('#wClose').addEventListener('click', () => { const back = W.fromSheet; closeWorkout(); if (back) $('#sheet').classList.add('open'); });
+$('#wDone').addEventListener('click', () => {
+  const amt = wAmount(), blob = W.blob, mime = W.mime, back = W.fromSheet, ex = W.ex, insp = W.insp, name = W.info.name;
+  closeWorkout();
+  if (back) $('#sheet').classList.add('open');
+  else openSheet(ex, amt, `${name} ${fmtU(amt, W.unit)} 같이하기 완료! 인증을 올려요.`, insp);
+  $('#amt').value = amt;
+  if (blob) attachRecording(blob, mime);
+});
+$('#guideBtn').addEventListener('click', () => {
+  const e = curInfo();
+  if (isCustom() && !EX_NAME_RE.test(e.name)) { $('#err').textContent = '종목 이름을 먼저 써 주세요.'; return; }
+  $('#sheet').classList.remove('open');
+  openWorkout({ ex: isCustom() ? '__custom' : cur, info: e, goal: parseFloat($('#amt').value) || null, insp: inspired, fromSheet: true });
 });
 
 /* ---------- 같이하자 초대 ---------- */
