@@ -1227,6 +1227,10 @@ $('#pGrid').addEventListener('click', async e => {
   const b = e.target.closest('[data-pshow]'); if (!b) return;
   prof.detail = b.dataset.pshow; renderProfile();
   $('#psheet .panel').scrollTop = 0;
+  try { $('#pDetail').scrollIntoView({ block: 'start' }); } catch (_) { /* 무시 */ }
+  // 영상이면 글을 펼치는 동시에 바로 전체 화면 재생 (닫으면 그 글의 응원·댓글이 보임)
+  const p = prof.posts.find(x => String(x.id) === String(prof.detail));
+  if (p && p.media_type === 'video' && p.can_react) openVideo(p.id);
   await loadProfile();
 });
 $('#pDetail').addEventListener('click', e => {
