@@ -981,11 +981,11 @@ function renderGate() {
   $('#feedInfo').textContent = g ? '' : `최근 인증 ${posts.length}개`;
 }
 
-function media(p) {
+function media(p, ok = true) {
   const u = urls[p.media_path]?.url;
   if (!u) return '<span>불러오는 중…</span>';
   return p.media_type === 'video'
-    ? `<video src="${esc(u)}" controls playsinline preload="metadata"></video>`
+    ? `<video src="${esc(u)}#t=0.1" muted playsinline preload="metadata"></video>${ok ? `<button type="button" class="vtap" data-vfull="${p.id}" aria-label="${esc(p.nickname)}의 인증 영상 전체 화면으로 보기"><i aria-hidden="true">▶</i></button>` : ''}`
     : `<img src="${esc(u)}" alt="${esc(p.nickname)}의 인증 사진" loading="lazy">`;
 }
 
@@ -1032,7 +1032,7 @@ function postHtml(p) {
       <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기">${avHtml(p.user_id, p.nickname)}
         <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(exName(p.exercise))} · ${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
-      <div class="media${ok ? '' : ' locked'}">${media(p)}${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}
+      <div class="media${ok ? '' : ' locked'}">${media(p, ok)}${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}
         ${ok ? `<div class="stamp big">${esc(numPart(p))}<small class="u">${esc(unitPart(p))}</small></div>`
              : `<div class="lock"><div class="lkn">${esc(numPart(p))}<small>${esc(unitPart(p))}</small></div><p>나도 <b>${esc(need)}</b>를 하면 열려요</p><small>사진, 응원, 댓글이 모두 잠겨 있어요</small><button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하러 가기</button></div>`}</div>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
@@ -1313,7 +1313,7 @@ $('#pDetail').addEventListener('input', e => {
 
 /* ---------- 피드 동작 ---------- */
 async function feedClick(e) {
-  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  const t = e.target.closest('button'); if (!t || t.disabled || t.dataset.vfull) return;
   const find = v => posts.find(p => String(p.id) === String(v)) || prof.posts.find(p => String(p.id) === String(v));
   try {
     if (t.dataset.cheerx) {
@@ -1459,7 +1459,27 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeCam(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
+/* ---------- 영상 전체 화면 (인스타처럼 누르면 바로 꽉 차게, 소리 켜고 반복) ---------- */
+function openVideo(id) {
+  const p = posts.find(x => String(x.id) === String(id)) || prof.posts.find(x => String(x.id) === String(id));
+  const u = p && urls[p.media_path]?.url; if (!u) return;
+  const v = $('#vfV'); v.src = u; v.muted = false; v.currentTime = 0;
+  $('#vfCap').innerHTML = `<b>${esc(p.nickname)}</b> · ${esc(exName(p.exercise))} ${esc(fmt(p.amount, p.exercise))}${p.cam ? ' · 📷 카메라가 셈' : ''}`;
+  $('#vfull').hidden = false; document.body.classList.add('vfon'); show($('#vfP'), false);
+  try { v.play()?.catch(() => show($('#vfP'), true)); } catch (_) { /* jsdom */ }
+  try { history.pushState({ vfull: 1 }, ''); } catch (_) { /* 무시 */ }
+}
+function hideVideo() {
+  if ($('#vfull').hidden) return;
+  const v = $('#vfV'); try { v.pause(); } catch (_) {} v.removeAttribute('src'); try { v.load(); } catch (_) {}
+  $('#vfull').hidden = true; document.body.classList.remove('vfon');
+}
+function closeVideo() { if ($('#vfull').hidden) return; if (history.state && history.state.vfull) history.back(); else hideVideo(); }
+window.addEventListener('popstate', hideVideo);
+document.addEventListener('click', e => { const b = e.target.closest('[data-vfull]'); if (b) { e.preventDefault(); openVideo(b.dataset.vfull); } });
+$('#vfX').addEventListener('click', closeVideo);
+$('#vfV').addEventListener('click', () => { const v = $('#vfV'); if (v.paused) { try { v.play(); } catch (_) {} show($('#vfP'), false); } else { v.pause(); show($('#vfP'), true); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeVideo(); closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeCam(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -1468,6 +1488,7 @@ function videoSeconds(f) {
     v.onloadedmetadata = () => { res(v.duration); URL.revokeObjectURL(u); };
     v.onerror = () => { res(NaN); URL.revokeObjectURL(u); };
     v.src = u;
+    setTimeout(() => res(NaN), 5000); // 길이를 못 읽는 브라우저에서 멈추지 않게
   });
 }
 $('#file').addEventListener('change', async e => {
