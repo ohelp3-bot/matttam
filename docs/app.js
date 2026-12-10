@@ -1048,7 +1048,7 @@ function openProfile(uid) {
   loadProfile();
 }
 $('#pTop').addEventListener('click', () => closeProfile());
-function closeProfile() { $('#psheet').classList.remove('open'); prof.uid = null; }
+function closeProfile() { $('#psheet').classList.remove('open', 'listmode'); prof.uid = null; }
 async function loadProfile() {
   const uid = prof.uid; if (!uid) return;
   try {
@@ -1073,10 +1073,18 @@ async function loadProfile() {
   } catch (x) { prof.err = friendly(x); }
   renderProfile();
 }
+function listHead(d) {
+  const t = (k, label) => `<button type="button" class="${prof.list === k ? 'on' : ''}" data-plist="${k}">${label}</button>`;
+  return `<div class="lhead"><button class="link" id="pBack" aria-label="프로필로 돌아가기">←</button><b>${esc(d.nickname)}</b></div>
+    <div class="ltabs" role="tablist">${t('followers', `팔로워 ${d.followers ?? 0}`)}${t('following', `팔로잉 ${d.following ?? 0}`)}${t('spread', `물들인 ${d.spread ?? 0}`)}</div>`;
+}
 function renderProfile() {
   if (!profOpen()) return;
   if (prof.err) { $('#pHead').innerHTML = `<p class="err">${esc(prof.err)}</p>`; $('#pGrid').innerHTML = ''; $('#pDetail').innerHTML = ''; return; }
   const d = prof.data; if (!d) return;
+  // 팔로워·팔로잉·물들인 사람 목록은 인스타처럼 따로 화면 (프로필 머리는 숨김)
+  const lm = ['followers', 'following', 'spread'].includes(prof.list);
+  if ($('#psheet').classList.contains('listmode') !== lm) { $('#psheet').classList.toggle('listmode', lm); $('#psheet .ppanel').scrollTop = 0; }
   const si = stageOf(d.score ?? 50);
   const joined = new Date(d.joined);
   $('#pHead').innerHTML = `<div class="phd">
@@ -1110,7 +1118,7 @@ function renderProfile() {
   }
   if (prof.list === 'spread') {
     show($('#pGrid'), false);
-    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">물들인 사람 ${prof.rows.length}명</h3>
+    $('#pDetail').innerHTML = `${listHead(d)}
       <p class="hint">${d.me ? '내' : esc(d.nickname) + '님의'} 인증을 보고 같은 운동을 같은 양 이상 해낸 사람들이에요.</p>
       ${prof.rows.length ? prof.rows.map(r => `<div class="yreq sprow">${avHtml(r.id, r.nickname)}<button class="link pname" data-profile="${r.id}">${esc(r.nickname)}</button><small>${esc(exName(r.exercise))} · ${r.n}번 · ${esc(ago(r.last))}</small></div>`).join('')
         : `<p class="hint">아직 없어요. ${d.me ? '인증을 올리고 친구에게 "같이하자"를 보내 보세요.' : ''}</p>`}`;
@@ -1119,7 +1127,7 @@ function renderProfile() {
   if (prof.list) {
     show($('#pGrid'), false);
     const mine = d.me && prof.list === 'following';
-    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">${prof.list === 'followers' ? '팔로워' : '팔로잉'}</h3>
+    $('#pDetail').innerHTML = `${listHead(d)}
       ${mine ? `<input id="fsearch" type="search" placeholder="닉네임으로 사람 찾아 팔로우" aria-label="팔로우할 사람 찾기"><div id="fres"></div>` : ''}
       ${prof.rows.length ? prof.rows.map(r => `<div class="yreq"><button class="link pname" data-profile="${r.id}">${esc(r.nickname)}</button></div>`).join('') : '<p class="hint">아직 없어요.</p>'}`;
     return;
@@ -1198,6 +1206,8 @@ $('#pGrid').addEventListener('click', async e => {
 });
 $('#pDetail').addEventListener('click', e => {
   if (e.target.closest('#pBack')) { prof.detail = null; prof.list = null; renderProfile(); return; }
+  const lt = e.target.closest('.ltabs [data-plist]');
+  if (lt) { if (prof.list !== lt.dataset.plist) { prof.list = lt.dataset.plist; prof.rows = []; renderProfile(); loadProfile(); } return; }
   if (e.target.closest('[data-introsave]')) {
     const b = e.target.closest('[data-introsave]'); b.disabled = true;
     sb.rpc('set_intro', { p_text: $('#introIn').value }).then(r => { unwrap(r); toast('소개를 저장했어요'); prof.list = null; loadProfile(); }).catch(x => { toast(friendly(x), true); b.disabled = false; });

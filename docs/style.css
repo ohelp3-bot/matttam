@@ -396,3 +396,13 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pspread span{color:var(--fire)!important}
 .sprow{display:flex;align-items:center;gap:10px}.sprow .av{width:34px;height:34px}.sprow small{margin-left:auto;color:var(--mute);font-size:12px}
 .empty-start .wide{width:100%;margin-top:10px;min-height:50px;border-radius:16px}
+/* 팔로워·팔로잉 목록: 따로 화면 */
+#psheet.listmode #pTop,#psheet.listmode #pHead,#psheet.listmode #pGrid,#psheet.listmode .ppanel > .btns{display:none!important}
+.lhead{display:flex;align-items:center;gap:12px;margin:0 0 10px}.lhead #pBack{font-size:24px;text-decoration:none;color:var(--ink);padding:0 4px;min-height:40px}.lhead b{font-size:18px}
+.ltabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);margin:0 -18px 10px}
+.ltabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute);font-weight:700;font-size:14px;min-height:44px}
+.ltabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+#psheet.listmode #pDetail .yreq{padding:8px 0}
+.sprow .pname{padding:0 4px;margin:0}
+/* 두 번 톡톡 눌러도 화면이 확대되지 않게 (두 손가락 확대는 그대로 가능) */
+html,body,button,a,input,select,label,.tabbar{touch-action:manipulation}
