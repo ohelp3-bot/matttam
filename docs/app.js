@@ -911,7 +911,7 @@ function postHtml(p) {
       <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
         <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
-      <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div></div>
+      <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div>${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}</div>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
       <div class="act">
         <button data-like="${p.id}" class="${p.liked ? 'on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '잠김'} · ${p.like_count}</button>
@@ -1242,12 +1242,13 @@ function syncUnit() {
   $('#unit').textContent = e.unit; $('#amt').step = e.track ? '0.1' : '1';
   $('#amtL').textContent = e.track ? '거리' : e.unit === '회' ? '개수' : '시간';
   show($('#guideBtn'), !e.track);
+  show($('#camBtn'), !isCustom() && !!window.RepCount && RepCount.KINDS.includes(cur));
   $('#fileL').textContent = e.track ? '트래킹 기록 화면 (캡처 사진)' : '인증 사진 또는 영상';
   $('#fileHint').textContent = e.track ? '러닝·자전거 앱에서 거리와 시간이 보이는 화면을 캡처해 올려요' : `운동하는 모습의 사진, 또는 ${MAX_VIDEO_SEC}초 이하·20MB 이하 영상`;
   $('#file').accept = e.track ? 'image/*' : 'image/*,video/*';
 }
 function openSheet(ex, amt, hint, insp) {
-  $('#form').reset(); file = null; inspired = insp || null; fixedEx = false;
+  $('#form').reset(); file = null; inspired = insp || null; fixedEx = false; camRes = null;
   $('#prev').innerHTML = ''; $('#err').textContent = '';
   pick(EX[ex] ? ex : EX_ORDER[0]);
   if (amt) $('#amt').value = num(amt);
@@ -1276,7 +1277,7 @@ $('#exName').addEventListener('input', () => {
 $('#exUnit').addEventListener('change', syncUnit);
 $('#cancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeCam(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -1335,7 +1336,8 @@ $('#form').addEventListener('submit', async e => {
     path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${up.ext}`;
     unwrap(await sb.storage.from('proofs').upload(path, up.blob, { contentType: up.type, upsert: false }));
     const cap = $('#cap').value.trim();
-    unwrap(await sb.from('workouts').insert({ exercise: code, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired }));
+    const cam = !!(camRes && camRes.ex === code && a <= camRes.n);
+    unwrap(await sb.from('workouts').insert({ exercise: code, amount: a, caption: cap || null, media_path: path, media_type: file.kind, inspired_by: inspired, cam }));
     path = null;
     closeSheet();
     const beforePts = status.points || 0, beforeB = new Set(earnedList()), beforeS = badges ? badges.streak || 0 : 0, beforeC = cond ? stageOf(cond.score) : null;
@@ -1511,6 +1513,153 @@ $('#guideBtn').addEventListener('click', () => {
   if (isCustom() && !EX_NAME_RE.test(e.name)) { $('#err').textContent = '종목 이름을 먼저 써 주세요.'; return; }
   $('#sheet').classList.remove('open');
   openWorkout({ ex: isCustom() ? '__custom' : cur, info: e, goal: parseFloat($('#amt').value) || null, insp: inspired, fromSheet: true });
+});
+
+/* ---------- 카메라로 개수 세기 (MediaPipe Pose, 휴대폰 안에서만 분석) ---------- */
+const MP_VER = '1.3.0';
+const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`;
+const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+let camRes = null, poseP = null;
+const C = { on: false };
+const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+function loadPose() {
+  poseP ||= (async () => {
+    const { FilesetResolver, PoseLandmarker } = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+    const vision = await FilesetResolver.forVisionTasks(MP_WASM);
+    const opt = d => ({ baseOptions: { modelAssetPath: MP_MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+    try { return await PoseLandmarker.createFromOptions(vision, opt('GPU')); }
+    catch (_) { return await PoseLandmarker.createFromOptions(vision, opt('CPU')); }
+  })();
+  poseP.catch(() => { poseP = null; });
+  return poseP;
+}
+function camDraw(pts) {
+  const v = $('#camVid'), cv = $('#camCv');
+  if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
+  const g = cv.getContext('2d'); if (!g) return; g.clearRect(0, 0, cv.width, cv.height);
+  if (!pts) return;
+  g.lineWidth = Math.max(3, cv.width / 120); g.strokeStyle = C.st.ok ? '#3ddc84' : 'rgba(255,255,255,.55)'; g.lineCap = 'round';
+  for (const [a, b] of BONES) {
+    const p = pts[a], q = pts[b]; if ((p.visibility ?? 1) < 0.5 || (q.visibility ?? 1) < 0.5) continue;
+    g.beginPath(); g.moveTo(p.x * cv.width, p.y * cv.height); g.lineTo(q.x * cv.width, q.y * cv.height); g.stroke();
+  }
+}
+function camLoop() {
+  if (!C.running) return;
+  const v = $('#camVid');
+  if (v.readyState >= 2 && v.currentTime !== C.lastT) {
+    C.lastT = v.currentTime;
+    let pts = null;
+    try { pts = C.pose.detectForVideo(v, performance.now()).landmarks?.[0] || null; } catch (_) { /* 한 장 건너뜀 */ }
+    const before = C.st.count;
+    C.st.update(pts, performance.now(), v.videoWidth, v.videoHeight);
+    camDraw(pts);
+    if (C.st.count > before) {
+      $('#camN').textContent = C.st.count; beep(880);
+      speak(C.st.count <= 10 ? COUNT_WORDS[C.st.count - 1] : String(C.st.count));
+    }
+    $('#camMsg').textContent = C.st.ok ? '좋아요! 그대로 계속하세요' : C.st.hint;
+  }
+  C.raf = requestAnimationFrame(camLoop);
+}
+function openCam(ex) {
+  closeCam();
+  const info = EX[ex];
+  Object.assign(C, { on: true, ex, info, running: false, st: RepCount.create(ex), stream: null, rec: null, chunks: [], blob: null, mime: '', snap: null, lastT: -1 });
+  $('#camT').textContent = `${info.name} — 카메라가 세어 줘요`;
+  $('#camN').textContent = '0'; $('#camMsg').textContent = '';
+  $('#camRec').checked = !!window.MediaRecorder; $('#camRec').disabled = !window.MediaRecorder;
+  $('#camRecL').textContent = window.MediaRecorder ? `찍은 영상으로 바로 인증하기 (처음 ${MAX_VIDEO_SEC}초, 올리기 전까진 폰 밖으로 안 나가요)` : '이 브라우저는 녹화가 안 돼서 마지막 장면 사진으로 인증해요';
+  $('#camGo').textContent = '카메라 켜기'; $('#camGo').disabled = false; show($('#camGo'), true); show($('#camDone'), false);
+  $('#sheet').classList.remove('open');
+  $('#camsheet').classList.add('open');
+}
+async function camStart() {
+  if (C.running) { camFinish(); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { $('#camMsg').textContent = '이 브라우저에서는 카메라를 쓸 수 없어요.'; return; }
+  const b = $('#camGo'); b.disabled = true; b.textContent = '준비 중…';
+  try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); await actx.resume(); } catch (_) { /* 소리 없이 */ }
+  try {
+    $('#camMsg').textContent = '동작 인식 준비 중… (처음 한 번은 몇 초 걸려요)';
+    const [pose, stream] = await Promise.all([loadPose(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })]);
+    if (!C.on) { for (const t of stream.getTracks()) t.stop(); return; }
+    C.pose = pose; C.stream = stream;
+    const v = $('#camVid'); v.srcObject = stream; await v.play().catch(() => {});
+    if ($('#camRec').checked && window.MediaRecorder) {
+      const type = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+      if (type) {
+        C.mime = type.split(';')[0];
+        const r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2500000 });
+        r.ondataavailable = e => { if (e.data && e.data.size) C.chunks.push(e.data); };
+        r.start(1000); C.rec = r;
+        C.recStop = setTimeout(() => camStopRec(), MAX_VIDEO_SEC * 1000 - 500);
+      }
+    }
+    $('#camRec').disabled = true;
+    C.running = true; b.disabled = false; b.textContent = '끝내기';
+    speak('시작');
+    camLoop();
+  } catch (x) {
+    b.disabled = false; b.textContent = '다시 시도';
+    $('#camMsg').textContent = (x && x.name === 'NotAllowedError') ? '카메라 사용을 허용해야 셀 수 있어요. 휴대폰 설정에서 카메라를 허용해 주세요.' : '카메라나 동작 인식을 켜지 못했어요. (' + friendly(x) + ')';
+    camStopStream();
+  }
+}
+function camStopRec() {
+  return new Promise(res => {
+    clearTimeout(C.recStop);
+    const r = C.rec;
+    if (!r || r.state === 'inactive') { res(); return; }
+    r.onstop = () => { if (C.chunks.length) C.blob = new Blob(C.chunks, { type: C.mime }); C.rec = null; res(); };
+    r.stop();
+  });
+}
+function camStopStream() {
+  if (C.stream) for (const t of C.stream.getTracks()) t.stop();
+  C.stream = null; $('#camVid').srcObject = null;
+}
+async function camSnap() {
+  try {
+    const v = $('#camVid'); if (!v.videoWidth) return null;
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  } catch (_) { return null; }
+}
+async function camFinish() {
+  C.running = false; cancelAnimationFrame(C.raf);
+  if (!C.blob) C.snap = await camSnap();
+  await camStopRec(); camStopStream();
+  const n = C.st.count;
+  beep(1200, 0.25);
+  show($('#camGo'), false);
+  if (n > 0) { speak(`${n}개 완료! 수고했어요`); show($('#camDone'), true); $('#camDone').textContent = `${n}${C.info.unit}로 인증하러 가기`; $('#camMsg').textContent = ''; }
+  else { $('#camMsg').textContent = '아직 센 개수가 없어요. 닫고 다시 시도해 주세요.'; }
+}
+function closeCam() {
+  if (!C.on) return;
+  C.running = false; cancelAnimationFrame(C.raf);
+  if (C.rec) { try { C.rec.onstop = null; C.rec.stop(); } catch (_) { /* 무시 */ } C.rec = null; }
+  clearTimeout(C.recStop); camStopStream();
+  try { $('#camCv').getContext('2d')?.clearRect(0, 0, $('#camCv').width, $('#camCv').height); } catch (_) { /* 무시 */ }
+  $('#camsheet').classList.remove('open');
+  C.on = false;
+}
+$('#camBtn').addEventListener('click', () => openCam(cur));
+$('#camGo').addEventListener('click', camStart);
+$('#camClose').addEventListener('click', () => { closeCam(); $('#sheet').classList.add('open'); });
+$('#camDone').addEventListener('click', () => {
+  const n = C.st.count, ex = C.ex, blob = C.blob, mime = C.mime, snap = C.snap;
+  closeCam();
+  $('#sheet').classList.add('open');
+  pick(ex); $('#amt').value = n;
+  camRes = { ex, n };
+  if (blob) attachRecording(blob, mime);
+  else if (snap) {
+    file = { f: new File([snap], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' }), kind: 'image' };
+    $('#prev').innerHTML = `<img src="${URL.createObjectURL(snap)}" alt="마지막 장면">`;
+  }
+  $('#shHint').textContent = `카메라가 ${n}${EX[ex].unit} 셌어요. "📷 카메라가 셈" 표시가 붙어요.`;
 });
 
 /* ---------- 같이하자 초대 ---------- */

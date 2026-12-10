@@ -116,6 +116,7 @@
     </div>
     <label for="amt" id="amtL">개수</label>
     <div class="row"><input id="amt" type="number" inputmode="decimal" min="0"><span class="unit" id="unit">회</span></div>
+    <button type="button" class="go wide camb-open" id="camBtn" hidden>📷 카메라가 개수 세어 주기</button>
     <button type="button" class="no wide" id="guideBtn">가이드·박자 켜고 같이하기</button>
     <label for="file" id="fileL">인증 사진 또는 영상</label>
     <div class="file">
@@ -195,6 +196,19 @@
   </div>
 </div>
 
+<!-- 카메라로 개수 세기 -->
+<div class="sheet" id="camsheet" role="dialog" aria-modal="true" aria-labelledby="camT">
+  <div class="panel wpanel">
+    <h2 id="camT">카메라가 세어 줘요</h2>
+    <p class="hint" id="camHint">휴대폰을 바닥에 세우고 2~3m 떨어져서, 몸 전체가 <b>옆모습</b>으로 보이게 해 주세요. 영상은 휴대폰 안에서만 분석해요.</p>
+    <div class="camstage"><video id="camVid" playsinline muted></video><canvas id="camCv"></canvas><b class="camn" id="camN">0</b></div>
+    <p class="msg" id="camMsg" aria-live="polite"></p>
+    <label class="wchk"><input type="checkbox" id="camRec" checked> <span id="camRecL">찍은 영상으로 바로 인증하기</span></label>
+    <div class="btns"><button type="button" class="no" id="camClose">닫기</button><button type="button" class="go" id="camGo">카메라 켜기</button></div>
+    <button type="button" class="go wide" id="camDone" hidden>인증하러 가기</button>
+  </div>
+</div>
+
 <!-- 땀 짝꿍 찾기 -->
 <div class="sheet" id="ysheet" role="dialog" aria-modal="true" aria-labelledby="yT">
   <div class="panel">
@@ -240,6 +254,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="repcount.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
