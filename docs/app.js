@@ -408,7 +408,7 @@ const doneToday = () => Object.keys(status.today || {}).length > 0 || !!status.r
 function renderStreak() {
   const s = badges ? (badges.streak || 0) : 0;
   $('#streak').innerHTML = s
-    ? (doneToday() ? `연속 ${s}일째` : `연속 ${s}일 <small>· 오늘 인증하면 ${s + 1}일째</small>`)
+    ? (doneToday() ? `<span>연속 </span><b class="sn">${s}</b><span>일째</span>` : `<span>연속 </span><b class="sn">${s}</b><span>일</span><small>오늘 인증하면 ${s + 1}일째</small>`)
     : '<small>오늘 인증하면 연속 1일째 시작</small>';
 }
 function celebrate(n) {
