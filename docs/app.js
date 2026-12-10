@@ -120,12 +120,12 @@ sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session
 
 async function onSession(session) {
   if (!session) {
-    me = null; $('#pw').value = ''; document.querySelector('[data-tab="login"]').click(); show($('#authBox'), true); show($('#main'), false); show($('#who'), false); show($('#openBtn'), false);
+    me = null; $('#pw').value = ''; document.querySelector('[data-tab="login"]').click(); show($('#authBox'), true); show($('#main'), false); show($('#who'), false); show($('#openBtn'), false); show($('#tabbar'), false);
     return;
   }
   if (me && me.id === session.user.id) return;
   me = { id: session.user.id, nickname: '' };
-  show($('#authBox'), false); show($('#main'), true); show($('#who'), true); show($('#openBtn'), true);
+  show($('#authBox'), false); show($('#main'), true); show($('#who'), true); show($('#openBtn'), true); show($('#tabbar'), true);
   try {
     if (!EX_ORDER.length) await loadExercises();
     const p = unwrap(await sb.from('profiles').select('nickname').eq('id', me.id).single());
@@ -1006,21 +1006,24 @@ function cheerHtml() {
   }).join('');
 }
 function kstDay() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+const numPart = p => { const e = EX[p.exercise], n = num(p.amount); return e && e.unit === 'km' ? String(Math.round(n * 10) / 10) : Math.round(n).toLocaleString('ko-KR'); };
+const unitPart = p => (EX[p.exercise] && EX[p.exercise].unit) || '';
 function postHtml(p) {
     const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
     return `<article class="post">
       <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기">${avHtml(p.user_id, p.nickname)}
-        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
+        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(exName(p.exercise))} · ${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
-      <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div>${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}</div>
+      <div class="media${ok ? '' : ' locked'}">${media(p)}${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}
+        ${ok ? `<div class="stamp big">${esc(numPart(p))}<small class="u">${esc(unitPart(p))}</small></div>`
+             : `<div class="lock"><div class="lkn">${esc(numPart(p))}<small>${esc(unitPart(p))}</small></div><p>나도 <b>${esc(need)}</b>를 하면 열려요</p><small>사진, 응원, 댓글이 모두 잠겨 있어요</small><button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하러 가기</button></div>`}</div>
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
       <div class="act">
-        <button data-like="${p.id}" class="${p.liked ? 'on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '잠김'} · ${p.like_count}</button>
-        <button data-cmt="${p.id}" ${ok ? '' : 'disabled'}>${ok ? '댓글' : '잠김'} · ${cs.length}</button>
+        <button data-like="${p.id}" class="${ok ? 'like' : 'lk'}${p.liked ? ' on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '응원 잠김'} · ${p.like_count}</button>
+        <button data-cmt="${p.id}" class="${ok ? '' : 'lk'}" ${ok ? '' : 'disabled'}>${ok ? '댓글' : '댓글 잠김'} · ${cs.length}</button>
         ${ok && !mine ? `<button data-msg="${p.id}" aria-label="${esc(p.nickname)}님에게 땀 메시지">메시지</button>` : ''}
       </div>
-      ${ok ? '' : `<div class="lock">이 글에 응원·댓글을 남기려면 오늘 <b>${esc(need)} 이상</b> 인증이 필요해요.<button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하고 인증하기</button></div>`}
       ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
       ${!mine && p.media_type === 'video' && EX[p.exercise] && !EX[p.exercise].track && urls[p.media_path] ? `<button class="invbtn" data-together="${p.id}">이 영상이랑 같이하기</button>` : ''}
       ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
@@ -1373,6 +1376,14 @@ function openSheet(ex, amt, hint, insp) {
 }
 const closeSheet = () => $('#sheet').classList.remove('open');
 $('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
+$('#tabbar').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  const go = b.dataset.go;
+  if (go === 'me') { openProfile(me.id); return; }
+  const el = go === 'home' ? null : $('#' + go);
+  if (el && !el.innerHTML.trim()) { toast(go === 'crew' ? '크루는 오늘 인증하면 열려요' : '레전드는 오늘 인증하면 열려요'); }
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
+});
 $('#exBtns').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
 let rTimer;
 $('#exName').addEventListener('input', () => {

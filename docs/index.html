@@ -81,7 +81,7 @@
     <section class="buddy lockable" id="duels" aria-label="1:1 대결"></section>
     <section class="inbox" id="inbox" aria-label="받은 초대"></section>
 
-    <div class="bar lockable">
+    <div class="fbar lockable">
       <span id="feedInfo"></span>
       <button class="link" id="refresh">새로고침</button>
     </div>
@@ -100,7 +100,13 @@
     </div>
   </div>
 
-  <button class="fab" id="openBtn" hidden>오늘 운동 인증하기</button>
+  <nav class="tabbar" id="tabbar" aria-label="메뉴" hidden>
+    <button type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>홈</button>
+    <button type="button" data-go="crew"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c2.4-.3 4.3 1 5 4.8"/></svg>크루</button>
+    <button class="fab" id="openBtn" type="button" aria-label="오늘 운동 인증하기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" data-go="legend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.8M17 6h3c0 3-1.5 4.5-3.5 4.8M12 14v4M8 20h8"/></svg>레전드</button>
+    <button type="button" data-go="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg>나</button>
+  </nav>
 </div>
 
 <!-- 인증 올리기 -->
