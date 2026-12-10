@@ -330,6 +330,7 @@ async function loadAll() {
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
     try { await loadAvatars([me.id, ...posts.map(p => p.user_id)]); } catch (_) { /* 사진 없이 */ }
+    try { const mr = await sb.from('feed').select('exercise').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30); if (!mr.error) myRecent = mr.data || []; } catch (_) {}
   } catch (x) { toast(friendly(x), true); }
   try { render(); } catch (x) { console.error(x); }
   try { renderNews(); renderPushBar(); flushPush(); } catch (_) {}
@@ -340,9 +341,9 @@ async function loadAll() {
 /* ---------- 프로필 사진 ---------- */
 async function loadAvatars(uids) {
   uids = [...new Set(uids.filter(Boolean))]; if (!uids.length) return;
-  const r = await sb.from('profiles').select('id,avatar_path').in('id', uids);
+  const r = await sb.from('profiles').select('id,avatar_path,outfit').in('id', uids);
   if (r.error) return;
-  for (const x of r.data || []) avatars[x.id] = x.avatar_path || null;
+  for (const x of r.data || []) { avatars[x.id] = x.avatar_path || null; outfits[x.id] = x.outfit || {}; }
   const need = [...new Set(uids.map(u => avatars[u]).filter(Boolean))].filter(p => !avUrls[p] || avUrls[p].exp < Date.now());
   if (!need.length) return;
   const signed = await sb.storage.from('avatars').createSignedUrls(need, 3600);
@@ -487,40 +488,68 @@ function celebrate(n) {
 $('#cclose').addEventListener('click', () => $('#csheet').classList.remove('open'));
 
 /* ---------- 내 캐릭터 ---------- */
-const CHAR_SVG = [
-  '<svg aria-hidden="true" viewBox="0 0 120 130"><ellipse cx="60" cy="124" rx="40" ry="5" fill="#d9d4c8"></ellipse><rect x="44" y="106" width="12" height="16" rx="5" fill="#141a33"></rect><rect x="64" y="106" width="12" height="16" rx="5" fill="#141a33"></rect><ellipse cx="20" cy="98" rx="7" ry="14" fill="#f3c7a1"></ellipse><ellipse cx="100" cy="98" rx="7" ry="14" fill="#f3c7a1"></ellipse><ellipse cx="60" cy="88" rx="41" ry="30" fill="#1b2a6b"></ellipse><ellipse cx="60" cy="100" rx="27" ry="15" fill="#f3c7a1"></ellipse><path d="M58 101 q2 2 4 0" stroke="#c98f68" stroke-width="1.6" fill="none"></path><g transform="rotate(10 60 48)"><circle cx="60" cy="48" r="22" fill="#f3c7a1"></circle><circle cx="45" cy="56" r="5" fill="#f0b090"></circle><circle cx="75" cy="56" r="5" fill="#f0b090"></circle><rect x="37" y="38" width="46" height="6" rx="3" fill="#ff4d2e" transform="rotate(-12 60 41)"></rect><path d="M49 49 h8 M63 49 h8" stroke="#141a33" stroke-width="2.4" stroke-linecap="round"></path><path d="M49 53 q4 3 8 0 M63 53 q4 3 8 0" stroke="#8a7aa8" stroke-width="1.6" fill="none" opacity=".8"></path><path d="M53 61 q3.5 -3 7 0 q3.5 3 7 0" stroke="#141a33" stroke-width="2" fill="none" stroke-linecap="round"></path></g><path d="M88 26 q4 6 0 9 q-4 -3 0 -9 z" fill="#7fb6e8"></path></svg>',
-  '<svg aria-hidden="true" viewBox="0 0 120 130"><ellipse cx="60" cy="124" rx="34" ry="5" fill="#d9d4c8"></ellipse><rect x="45" y="106" width="11" height="16" rx="5" fill="#141a33"></rect><rect x="64" y="106" width="11" height="16" rx="5" fill="#141a33"></rect><ellipse cx="27" cy="94" rx="7" ry="13" fill="#f3c7a1"></ellipse><ellipse cx="93" cy="94" rx="7" ry="13" fill="#f3c7a1"></ellipse><ellipse cx="60" cy="88" rx="33" ry="26" fill="#1b2a6b"></ellipse><ellipse cx="60" cy="106" rx="17" ry="6" fill="#f3c7a1"></ellipse><g transform="rotate(4 60 46)"><circle cx="60" cy="46" r="22" fill="#f3c7a1"></circle><circle cx="45" cy="53" r="4.5" fill="#f0b090"></circle><circle cx="75" cy="53" r="4.5" fill="#f0b090"></circle><rect x="37" y="34" width="46" height="6" rx="3" fill="#ff4d2e" transform="rotate(-5 60 37)"></rect><path d="M49 47 q4 -3 8 0 M63 47 q4 -3 8 0" stroke="#141a33" stroke-width="2.4" fill="none" stroke-linecap="round"></path><ellipse cx="60" cy="58" rx="4" ry="3" fill="#141a33"></ellipse></g><circle cx="90" cy="52" r="3" fill="#cfd6e8"></circle><circle cx="97" cy="47" r="4" fill="#cfd6e8"></circle></svg>',
-  '<svg aria-hidden="true" viewBox="0 0 120 130"><ellipse cx="60" cy="124" rx="28" ry="5" fill="#d9d4c8"></ellipse><rect x="46" y="104" width="11" height="18" rx="5" fill="#141a33"></rect><rect x="63" y="104" width="11" height="18" rx="5" fill="#141a33"></rect><rect x="31" y="72" width="10" height="28" rx="5" fill="#f3c7a1"></rect><rect x="79" y="72" width="10" height="28" rx="5" fill="#f3c7a1"></rect><rect x="38" y="66" width="44" height="42" rx="16" fill="#1b2a6b"></rect><circle cx="60" cy="42" r="22" fill="#f3c7a1"></circle><rect x="37" y="30" width="46" height="6" rx="3" fill="#ff4d2e"></rect><circle cx="52" cy="44" r="2.6" fill="#141a33"></circle><circle cx="68" cy="44" r="2.6" fill="#141a33"></circle><path d="M54 52 q6 5 12 0" stroke="#141a33" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>',
-  '<svg aria-hidden="true" viewBox="0 0 120 130"><ellipse cx="60" cy="124" rx="28" ry="5" fill="#d9d4c8"></ellipse><rect x="46" y="104" width="11" height="18" rx="5" fill="#141a33"></rect><rect x="63" y="104" width="11" height="18" rx="5" fill="#141a33"></rect><path d="M30 76 q-4 -14 2 -24" stroke="#f3c7a1" stroke-width="9" fill="none" stroke-linecap="round"></path><path d="M90 76 q4 -14 -2 -24" stroke="#f3c7a1" stroke-width="9" fill="none" stroke-linecap="round"></path><circle cx="28" cy="68" r="7" fill="#f3c7a1"></circle><circle cx="92" cy="68" r="7" fill="#f3c7a1"></circle><path d="M32 68 H88 L77 108 H43 Z" fill="#1b2a6b" stroke="#1b2a6b" stroke-width="6" stroke-linejoin="round"></path><circle cx="60" cy="42" r="22" fill="#f3c7a1"></circle><rect x="37" y="30" width="46" height="6" rx="3" fill="#ff4d2e"></rect><path d="M48 39 l7 2 M72 39 l-7 2" stroke="#141a33" stroke-width="2" stroke-linecap="round"></path><circle cx="52" cy="45" r="2.6" fill="#141a33"></circle><circle cx="68" cy="45" r="2.6" fill="#141a33"></circle><path d="M53 52 q7 6 14 0" stroke="#141a33" stroke-width="2.2" fill="none" stroke-linecap="round"></path></svg>',
-  '<svg aria-hidden="true" viewBox="0 0 120 130"><path d="M60 4 C72 18 84 16 80 34 C90 28 92 44 86 52 H34 C28 44 30 28 40 34 C36 16 48 18 60 4 Z" fill="#ffb19f"></path><path d="M60 14 C68 24 76 24 72 36 C78 34 78 44 74 50 H46 C42 44 42 34 48 36 C44 24 52 24 60 14 Z" fill="#ff4d2e"></path><ellipse cx="60" cy="124" rx="30" ry="5" fill="#d9d4c8"></ellipse><rect x="45" y="104" width="12" height="18" rx="5" fill="#141a33"></rect><rect x="63" y="104" width="12" height="18" rx="5" fill="#141a33"></rect><path d="M28 78 q-6 -16 2 -28" stroke="#f3c7a1" stroke-width="10" fill="none" stroke-linecap="round"></path><path d="M92 78 q6 -16 -2 -28" stroke="#f3c7a1" stroke-width="10" fill="none" stroke-linecap="round"></path><circle cx="25" cy="66" r="9.5" fill="#f3c7a1"></circle><circle cx="95" cy="66" r="9.5" fill="#f3c7a1"></circle><path d="M30 68 H90 L78 108 H42 Z" fill="#1b2a6b" stroke="#1b2a6b" stroke-width="6" stroke-linejoin="round"></path><path d="M60 78 v24 M52 86 h16 M52 95 h16" stroke="#3a4c96" stroke-width="2" stroke-linecap="round"></path><circle cx="60" cy="42" r="22" fill="#f3c7a1"></circle><rect x="37" y="30" width="46" height="6" rx="3" fill="#ff4d2e"></rect><path d="M47 38 l8 3 M73 38 l-8 3" stroke="#141a33" stroke-width="2.2" stroke-linecap="round"></path><circle cx="52" cy="45" r="2.6" fill="#141a33"></circle><circle cx="68" cy="45" r="2.6" fill="#141a33"></circle><path d="M51 51 q9 9 18 0 z" fill="#141a33"></path><path d="M14 40 l3 -6 l3 6 l-3 6 z M104 34 l3 -6 l3 6 l-3 6 z" fill="#e0a100"></path></svg>'
-];
-const STAGES = [
-  { name: '녹초', min: 0, line: '배가 툭 튀어나오고 축 처졌어요' },
-  { name: '무거움', min: 20, line: '살이 올라서 몸이 무거워요' },
-  { name: '보통', min: 40, line: '기본 컨디션이에요' },
-  { name: '탄탄', min: 60, line: '어깨가 펴지고 알통이 생겼어요' },
-  { name: '불꽃', min: 80, line: '근육짱! 땀 불꽃이 타올라요' }
-];
-const stageOf = s => STAGES.reduce((a, st, i) => (s >= st.min ? i : a), 0);
+const STAGES = Char.STAGES, stageOf = Char.stageOf;
+const outfits = {}; // 사용자 id → 입은 아이템
+let myRecent = [];  // 내 최근 인증 (체형 계산용)
+const exList = ps => (ps || []).map(p => ({ exercise: p.exercise, name: EX[p.exercise]?.name }));
+const charSvg = (uid, score, list) => Char.svg({ stage: stageOf(score), build: Char.buildOf(exList(list)), outfit: outfits[uid] });
 function renderChar() {
   const el = $('#char');
   if (!cond) { el.innerHTML = ''; return; }
   const s = cond.score, i = stageOf(s), st = STAGES[i], next = STAGES[i + 1];
+  const bd = Char.BUILDS[Char.buildOf(exList(myRecent))];
   let hint;
   if (cond.today) hint = '오늘 인증 완료! 컨디션이 올라갔어요.';
   else if (cond.rested) hint = '오늘은 휴식일 패스로 쉬어요. 점수는 그대로예요.';
   else if (cond.miss >= 1) hint = `오늘 인증하면 ${Math.min(100, s + 10)}점. 오늘도 쉬면 내일 −15점이에요.`;
   else hint = `오늘 인증하면 ${Math.min(100, s + 10)}점. 이틀 쉬면 −15점이에요.`;
   el.innerHTML = `<div class="bud chr">
-    <div class="chimg">${CHAR_SVG[i]}</div>
+    <div class="chimg">${charSvg(me.id, s, myRecent)}</div>
     <div class="chtxt">
-      <h3>내 캐릭터 · ${esc(st.name)} <span>${s}점</span></h3>
+      <h3>내 캐릭터 · ${i + 1}단계 ${esc(st.name)} <span>${s}점</span></h3>
       <p class="chline">${esc(st.line)}</p>
+      <p class="chbuild">체형: <b>${esc(bd.name)}</b> · ${esc(bd.line)}</p>
       <div class="bar"><i style="width:${s}%"></i></div>
-      <p>${next ? `${esc(next.name)}까지 ${next.min - s}점` : '최고 단계예요!'} · ${esc(hint)}</p>
+      <p>${next ? `${i + 2}단계 ${esc(next.name)}까지 ${(i + 1) * 10 - s}점` : '최고 단계예요!'} · ${esc(hint)}</p>
+      <button type="button" class="no chwbtn" data-wardrobe="1">👕 꾸미기</button>
     </div>
   </div>`;
 }
+
+/* ---------- 캐릭터 꾸미기 ---------- */
+const SLOT_NAME = { head: '머리', top: '옷', shoes: '신발', fx: '효과' };
+let wDraft = null;
+function unlockStats() {
+  return {
+    stage: cond ? stageOf(cond.score) : 0, streak: badges ? badges.streak || 0 : 0, points: status.points || 0,
+    crowns: legend && legend.mine ? legend.mine.length : 0,
+    km: (badges && badges.totals || []).filter(t => t.code === 'run' || t.code === 'bike').reduce((a, t) => a + num(t.total), 0)
+  };
+}
+function renderWardrobe() {
+  const st = unlockStats();
+  $('#drPrev').innerHTML = Char.svg({ stage: st.stage, build: Char.buildOf(exList(myRecent)), outfit: wDraft });
+  $('#drBody').innerHTML = Object.keys(Char.ITEMS).map(k => `<h3 class="drh">${SLOT_NAME[k]}</h3><div class="drrow">${Char.ITEMS[k].map(it => {
+    const ok = it.ok(st);
+    return `<button type="button" class="drit${wDraft[k] === it.id ? ' on' : ''}" data-wslot="${k}" data-wit="${it.id}"${ok ? '' : ' disabled'}><b>${ok ? '' : '🔒 '}${esc(it.name)}</b><small>${esc(it.need)}</small></button>`;
+  }).join('')}</div>`).join('');
+}
+function openWardrobe() { wDraft = Char.cleanOutfit(outfits[me.id]); renderWardrobe(); $('#drsheet').classList.add('open'); }
+$('#char').addEventListener('click', e => { if (e.target.closest('[data-wardrobe]')) openWardrobe(); });
+$('#drBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-wit]'); if (!b || b.disabled) return;
+  wDraft[b.dataset.wslot] = b.dataset.wit; renderWardrobe();
+});
+$('#drClose').addEventListener('click', () => $('#drsheet').classList.remove('open'));
+$('#drSave').addEventListener('click', async () => {
+  const b = $('#drSave'); b.disabled = true;
+  try {
+    outfits[me.id] = unwrap(await sb.rpc('set_outfit', { p: wDraft }));
+    $('#drsheet').classList.remove('open'); renderChar(); if (profOpen()) renderProfile();
+    toast('캐릭터를 꾸몄어요');
+  } catch (x) { toast(/outfit locked/.test(x && x.message || '') ? '아직 열리지 않은 아이템이 있어요' : friendly(x), true); }
+  b.disabled = false;
+});
 
 /* ---------- 땀 레전드 (90일 동안 가장 꾸준한 사람의 왕관) ---------- */
 const CROWN_KEY = 'matttam_crowns';
@@ -1039,10 +1068,10 @@ function renderProfile() {
   const si = stageOf(d.score ?? 50);
   const joined = new Date(d.joined);
   $('#pHead').innerHTML = `<div class="phd">
-      <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>`}
+      <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>`}
         ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
       <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
-        <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
+        <p>${si + 1}단계 ${esc(STAGES[si].name)} · ${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
         <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     </div>

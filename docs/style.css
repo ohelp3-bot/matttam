@@ -54,8 +54,8 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .bud .row2 button{flex:1}
 .bud .end{display:block;margin:8px 0 0 auto}
 .chr{display:flex;gap:12px;align-items:center}
-.chimg{flex:0 0 88px}
-.chimg svg{width:88px;height:96px;display:block}
+.chimg{flex:0 0 96px}
+.chimg svg{width:96px;height:112px;display:block}
 .chtxt{flex:1}
 .chtxt h3 span{color:var(--fire);font-size:15px}
 .chtxt .chline{color:var(--ink);margin:2px 0 0}
@@ -332,3 +332,12 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .theme{font-size:13px;color:var(--ink);text-decoration:none}
 .pavw .pav{width:84px;flex:none}
 .pavbs{display:flex;gap:8px;white-space:nowrap}
+.chbuild{font-size:13px;color:var(--mute);margin:2px 0 6px}.chbuild b{color:var(--ink)}
+.chwbtn{margin-top:8px;min-height:36px;padding:0 14px;font-size:14px}
+.drprev{display:grid;place-items:center;background:var(--soft);border-radius:20px;padding:8px;margin:6px 0 4px}.drprev svg{width:150px;height:175px}
+.drh{font-size:14px;margin:12px 0 6px;color:var(--mute)}
+.drrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.drit{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:9px 10px;color:var(--ink);min-height:0}
+.drit b{font-size:13px}.drit small{font-size:11px;color:var(--mute)}
+.drit.on{border-color:var(--fire);box-shadow:0 0 0 1px var(--fire) inset}
+.drit:disabled{opacity:.45}
