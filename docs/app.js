@@ -1055,15 +1055,22 @@ function postHtml(p) {
 /* ---------- 프로필 (내 피드) ---------- */
 const prof = { uid: null, data: null, posts: [], detail: null, err: '', list: null, rows: [] };
 const profOpen = () => $('#psheet').classList.contains('open');
-function openProfile(uid) {
+function openProfile(uid, asTab) {
   closeSheet(); closeInv();
-  Object.assign(prof, { uid, data: null, posts: [], detail: null, err: '', list: null, rows: [] });
+  // 나 탭(내 피드)에서 다른 사람으로 넘어가면, 뒤로 누를 때 내 피드로 돌아옴
+  const fromMe = !asTab && $('#psheet').classList.contains('astab') && $('#psheet').classList.contains('open');
+  $('#psheet').classList.toggle('astab', !!asTab); document.body.classList.toggle('metab', !!asTab);
+  Object.assign(prof, { uid, data: null, posts: [], detail: null, err: '', list: null, rows: [], fromMe });
   $('#pHead').innerHTML = '<p class="hint">불러오는 중…</p>'; $('#pGrid').innerHTML = ''; $('#pDetail').innerHTML = '';
   $('#psheet').classList.add('open');
   loadProfile();
 }
 $('#pTop').addEventListener('click', () => closeProfile());
-function closeProfile() { $('#psheet').classList.remove('open', 'listmode'); prof.uid = null; }
+function closeProfile() {
+  const back = prof.fromMe;
+  $('#psheet').classList.remove('open', 'listmode', 'astab'); document.body.classList.remove('metab'); prof.uid = null; prof.fromMe = false;
+  if (back && me && $('#main').dataset.view === 'me') openProfile(me.id, true);
+}
 async function loadProfile() {
   const uid = prof.uid; if (!uid) return;
   try {
@@ -1111,6 +1118,7 @@ function renderProfile() {
       <p>${si + 1}단계 ${esc(STAGES[si].name)} · ${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
       ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
       <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
+    ${d.me ? `<div class="pme"><button type="button" class="no" data-pmb="badge">🏅 배지 ${badges ? earnedList().length : 0}</button><button type="button" class="no" data-pmb="msg">💬 땀 메시지${msgs.unread ? ` <i class="mbadge">${msgs.unread}</i>` : ''}</button><button type="button" class="no" data-pmb="dress">👕 꾸미기</button></div>` : ''}
     ${introHtml(d)}
     <div class="pfl">
       ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}
@@ -1164,7 +1172,7 @@ function introHtml(d) {
   const top = d.top || [];
   const intro = d.intro ? `<p class="pintro">“${esc(d.intro)}”</p>` : d.me ? '' : '';
   const edit = d.me ? `<button class="link pedit" data-introedit="1">${d.intro ? '소개 고치기' : '+ 내 운동 한 줄 소개 쓰기'}</button>` : '';
-  const chips = top.length ? `<div class="ptop"><b>주력 운동</b>${top.map(t => `<div class="ptc"><span>${esc(exName(t.exercise))}</span><small>${num(t.days)}일 · 누적 ${esc(fmt(t.total, t.exercise))} · 최고 ${esc(fmt(t.best, t.exercise))}</small>${d.me ? '' : `<button class="go sm" data-withme="${esc(t.exercise)}">나랑 같이 해요</button>`}</div>`).join('')}</div>` : '';
+  const chips = top.length ? `<div class="ptop"><b>주력 운동</b><div class="ptrow">${top.map(t => `<${d.me ? 'div' : `button type="button" data-withme="${esc(t.exercise)}" aria-label="${esc(exName(t.exercise))} 나랑 같이 해요"`} class="ptc"><span>${esc(exName(t.exercise))}</span><small>누적 ${esc(fmt(t.total, t.exercise))}</small>${d.me ? '' : '<i>같이 하기 ›</i>'}</${d.me ? 'div' : 'button'}>`).join('')}</div></div>` : '';
   return intro + edit + chips;
 }
 function hlHtml(d) {
@@ -1179,6 +1187,8 @@ function hlHtml(d) {
 }
 $('#pHead').addEventListener('click', async e => {
   if (e.target.closest('[data-pdiff]')) { openDiff(); return; }
+  const mb = e.target.closest('[data-pmb]');
+  if (mb) { if (mb.dataset.pmb === 'badge') $('#badgeBtn').click(); else if (mb.dataset.pmb === 'msg') $('#msgBtn').click(); else openWardrobe(); return; }
   if (e.target.closest('[data-avpick]')) { $('#avIn').value = ''; $('#avIn').click(); return; }
   const ad = e.target.closest('[data-avdel]');
   if (ad) {
@@ -1416,6 +1426,9 @@ const closeSheet = () => $('#sheet').classList.remove('open');
 $('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
 // 아래 탭: 홈 · 함께(크루·짝꿍·대결) · 레전드(왕관·연속 내기) · 나(캐릭터·프로필) 화면 전환
 function setView(v) {
+  // 나 탭은 내 피드(프로필)를 바로 띄움. 다른 탭으로 가면 닫음
+  if (v !== 'me' && $('#psheet').classList.contains('astab')) { prof.fromMe = false; closeProfile(); }
+  if (v === 'me' && me) openProfile(me.id, true);
   $('#main').dataset.view = v;
   for (const b of document.querySelectorAll('#tabbar [data-go]')) { const on = b.dataset.go === v; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
   window.scrollTo(0, 0);

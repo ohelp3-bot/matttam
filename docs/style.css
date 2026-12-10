@@ -94,12 +94,13 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .diffhi{min-height:46px;margin:2px 0 10px;border-radius:14px;background:rgba(255,77,46,.12);color:var(--fire);border:2px solid var(--fire);font-weight:800;font-size:15px}
 .pintro{margin:12px 0 0;font-size:15px;font-style:italic}
 .pedit{display:block;margin:6px 0 0;padding:0;min-height:32px;color:var(--fire)}
-.ptop{margin:12px 0 4px;display:grid;gap:6px}
+.ptop{margin:12px 0 4px}
 .ptop>b{font-size:13px;color:var(--mute)}
-.ptc{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.ptrow{display:flex;gap:8px;overflow-x:auto;padding:6px 0 2px}
+.ptc{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:8px 12px;min-height:0;color:var(--ink);text-align:left}
 .ptc span{font-weight:800}
-.ptc small{grid-column:1;font-size:12px;color:var(--mute)}
-.ptc .go{grid-row:1/3;grid-column:2}
+.ptc small{font-size:12px;color:var(--mute)}.ptc i{font-style:normal;font-size:11px;font-weight:700;color:var(--fire)}
+
 .pcrown{color:#f5b400 !important;font-weight:700}
 .lgr{display:grid;grid-template-columns:72px 1fr auto;gap:6px;align-items:center;border-top:1px solid var(--line);padding:8px 0;font-size:14px}
 .lgr.mine{background:linear-gradient(90deg,rgba(245,180,0,.14),transparent)}
@@ -413,3 +414,11 @@ html,body,button,a,input,select,label,.tabbar{touch-action:manipulation}
 .cm.ok .av{border-color:var(--fire)}
 .cm b{font-size:12px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm small{font-size:11px;color:var(--mute)}.cm.ok small{color:var(--fire)}
 .cfh{font-size:20px;font-weight:900;margin:6px 4px 10px}
+/* 나 탭 = 내 피드 */
+#psheet.astab #pTop,#psheet.astab .ppanel > .btns{display:none!important}
+#psheet.astab .ppanel{padding-bottom:120px}
+body.metab .tabbar{z-index:12}
+.sheet{z-index:13}
+#psheet{z-index:10}
+.pme{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+.pme button{min-height:42px;border-radius:14px;font-weight:700;font-size:13px;padding:0 6px}
