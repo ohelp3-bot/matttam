@@ -570,7 +570,7 @@ function renderLegend() {
   const el = $('#legend');
   if (!legend || legend.locked) { el.innerHTML = ''; return; }
   const it = (legend.items || []).slice(0, 5);
-  if (!it.length) { el.innerHTML = ''; return; }
+  if (!it.length) { el.innerHTML = `<div class="bud empty-start"><h3>땀 레전드 👑</h3><p>종목마다 최근 90일 동안 가장 꾸준히 운동한 사람이 왕관을 써요. 아직 왕관 주인이 없어요. 오늘 인증하면 첫 레전드가 될 수 있어요.</p><button class="go wide" data-click="openBtn">지금 인증하기</button></div>`; return; }
   el.innerHTML = `<div class="bud"><h3>땀 레전드 👑</h3><p class="hint">종목마다 최근 90일 동안 운동한 날이 가장 많은 사람이 왕관을 써요. 빠른 사람이 아니라 꾸준한 사람이 이겨요.</p>
     ${it.map(i => `<div class="lgr${i.me ? ' mine' : ''}"><span class="lgx">${esc(exName(i.exercise))}</span>
       <span class="lgw">${i.me ? '👑 내가 레전드' : `👑 ${esc(i.nickname)}`} <small>${i.days}일</small></span>
@@ -654,10 +654,12 @@ function duelHtml(d) {
 }
 function renderDuels() {
   const el = $('#duels');
-  el.innerHTML = duels.length ? `<div class="bud"><h3>1:1 대결</h3>${duels.map(duelHtml).join('')}</div>` : '';
+  el.innerHTML = duels.length ? `<div class="bud"><h3>1:1 대결</h3>${duels.map(duelHtml).join('')}</div>`
+    : `<div class="bud empty-start"><h3>1:1 대결</h3><p>친구와 같은 운동으로 며칠간 겨뤄요. 진 사람은 정해진 벌칙을 받아요.</p><button class="go wide" data-startduel="1">도전할 친구 찾기</button></div>`;
 }
 $('#duels').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.startduel) { openProfile(me.id); prof.list = 'following'; loadProfile(); toast('팔로잉에서 친구를 고르고 "1:1 대결"을 눌러요'); return; }
   const find = id => duels.find(x => String(x.id) === String(id));
   try {
     if (t.dataset.dacc || t.dataset.ddec) {
@@ -1063,6 +1065,7 @@ async function loadProfile() {
     }
     try { await loadAvatars([uid]); } catch (_) {}
     if (prof.list === 'followers' || prof.list === 'following') prof.rows = unwrap(await sb.rpc('follow_list', { p_user: uid, p_kind: prof.list })) || [];
+    if (prof.list === 'spread') prof.rows = unwrap(await sb.rpc('spread_list', { p_user: uid })) || [];
     if (prof.detail) {
       const cm = unwrap(await sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').eq('workout_id', prof.detail).order('created_at')) || [];
       comments[prof.detail] = cm;
@@ -1089,7 +1092,7 @@ function renderProfile() {
     <div class="pfl">
       ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}
       ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}</div>
-    <div class="pst"><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
+    <div class="pst"><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><button class="link pspread" data-plist="spread"><b>${d.spread}명</b><span>물들인 사람 ›</span></button></div>
     ${hlHtml(d)}`;
   if (prof.list === 'intro') {
     show($('#pGrid'), false);
@@ -1103,6 +1106,14 @@ function renderProfile() {
     $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">${esc(d.nickname)}님에게 1:1 대결</h3>
       <p class="hint">${DUEL_RULE}</p>
       <div class="crow"><select id="pdEx" aria-label="대결 종목">${exOptions('push')}</select><button class="go" data-pdgo="${d.id}">도전장 보내기</button></div>`;
+    return;
+  }
+  if (prof.list === 'spread') {
+    show($('#pGrid'), false);
+    $('#pDetail').innerHTML = `<button class="link" id="pBack">← 목록으로</button><h3 class="plh">물들인 사람 ${prof.rows.length}명</h3>
+      <p class="hint">${d.me ? '내' : esc(d.nickname) + '님의'} 인증을 보고 같은 운동을 같은 양 이상 해낸 사람들이에요.</p>
+      ${prof.rows.length ? prof.rows.map(r => `<div class="yreq sprow">${avHtml(r.id, r.nickname)}<button class="link pname" data-profile="${r.id}">${esc(r.nickname)}</button><small>${esc(exName(r.exercise))} · ${r.n}번 · ${esc(ago(r.last))}</small></div>`).join('')
+        : `<p class="hint">아직 없어요. ${d.me ? '인증을 올리고 친구에게 "같이하자"를 보내 보세요.' : ''}</p>`}`;
     return;
   }
   if (prof.list) {
