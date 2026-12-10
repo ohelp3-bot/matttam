@@ -1112,18 +1112,19 @@ function renderProfile() {
   $('#pHead').innerHTML = `<div class="phd">
       <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>`}
         ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
-      <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button></div>
+      <div class="prt"><h2 class="pnick">${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
+        <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button></div></div>
     </div>
-    <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
-      <p>${si + 1}단계 ${esc(STAGES[si].name)} · ${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
+    ${d.me ? `<div class="pme"><button type="button" class="no" data-pmb="badge">🏅 배지 ${badges ? earnedList().length : 0}</button><button type="button" class="no" data-pmb="msg">💬 땀 메시지${msgs.unread ? ` <i class="mbadge">${msgs.unread}</i>` : ''}</button><button type="button" class="no" data-pmb="dress">👕 꾸미기</button></div>
+    <div class="pstreak"><div class="psk"><b>${d.streak}</b><span>일째 연속</span></div><div><b>${bet && bet.points != null ? bet.points : status.points || 0}</b><span>땀 포인트</span></div><div><b>${si + 1}</b><span>단계 ${esc(STAGES[si].name)}</span></div></div>` : ''}
+    <div class="pnm"><p>${d.me ? '' : `${si + 1}단계 ${esc(STAGES[si].name)} · `}${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
       ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
       <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
-    ${d.me ? `<div class="pme"><button type="button" class="no" data-pmb="badge">🏅 배지 ${badges ? earnedList().length : 0}</button><button type="button" class="no" data-pmb="msg">💬 땀 메시지${msgs.unread ? ` <i class="mbadge">${msgs.unread}</i>` : ''}</button><button type="button" class="no" data-pmb="dress">👕 꾸미기</button></div>` : ''}
     ${introHtml(d)}
     <div class="pfl">
       ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}
       ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}</div>
-    <div class="pst"><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><button class="link pspread" data-plist="spread"><b>${d.spread}명</b><span>물들인 사람 ›</span></button></div>
+    <div class="pst${d.me ? ' two' : ''}">${d.me ? '' : `<div><b>${d.streak}일</b><span>연속</span></div>`}<div><b>${d.days}일</b><span>운동한 날</span></div><button class="link pspread" data-plist="spread"><b>${d.spread}명</b><span>물들인 사람 ›</span></button></div>
     ${hlHtml(d)}`;
   if (prof.list === 'intro') {
     show($('#pGrid'), false);
