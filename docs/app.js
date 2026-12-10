@@ -329,7 +329,14 @@ async function loadAll() {
       const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
-    try { await loadAvatars([me.id, ...posts.map(p => p.user_id)]); } catch (_) { /* 사진 없이 */ }
+    try {
+      const names = (crew && crew.members || []).map(m => m.nickname);
+      if (names.length) {
+        const cr = await sb.from('profiles').select('id,nickname').in('nickname', names);
+        if (!cr.error) { crewIdOf = {}; for (const x of cr.data || []) crewIdOf[x.nickname] = x.id; crewIds = Object.values(crewIdOf); }
+      } else { crewIds = []; crewIdOf = {}; }
+    } catch (_) {}
+    try { await loadAvatars([me.id, ...posts.map(p => p.user_id), ...crewIds]); } catch (_) { /* 사진 없이 */ }
     try { const mr = await sb.from('feed').select('exercise').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30); if (!mr.error) myRecent = mr.data || []; } catch (_) {}
   } catch (x) { toast(friendly(x), true); }
   try { render(); } catch (x) { console.error(x); }
@@ -490,6 +497,7 @@ $('#cclose').addEventListener('click', () => $('#csheet').classList.remove('open
 /* ---------- 내 캐릭터 ---------- */
 const STAGES = Char.STAGES, stageOf = Char.stageOf;
 const outfits = {}; // 사용자 id → 입은 아이템
+let crewIds = [], crewIdOf = {}; // 크루원 닉네임 → id
 let myRecent = [];  // 내 최근 인증 (체형 계산용)
 const exList = ps => (ps || []).map(p => ({ exercise: p.exercise, name: EX[p.exercise]?.name }));
 const charSvg = (uid, score, list) => Char.svg({ stage: stageOf(score), build: Char.buildOf(exList(list)), outfit: outfits[uid] });
@@ -775,7 +783,7 @@ function renderCrew() {
     ${crew.alias_until ? `<p class="alias">벌칙으로 바뀐 이름이에요 · 원래 이름 ${esc(crew.real_name)} · ${esc(mdOf(crew.alias_until))}까지</p>` : ''}
     <div class="bs">크루 연속 ${crew.streak}일</div>
     <p>오늘 ${done}/${ms.length}명 인증${done ? '' : ' · 오늘 첫 번째로 크루를 이어 보세요'}</p>
-    <div class="duo">${ms.map(m => `<span class="${m.today ? 'ok' : ''}">${esc(m.nickname)}${m.me ? '(나)' : ''} ${m.today ? '완료' : '아직'}</span>`).join('')}</div>
+    <div class="cmem">${ms.map(m => { const id = crewIdOf[m.nickname]; return `<button class="cm${m.today ? ' ok' : ''}" ${id ? `data-profile="${id}"` : ''} aria-label="${esc(m.nickname)} 피드 보기">${id ? avHtml(id, m.nickname) : `<div class="av" style="background:${color(m.nickname)}">${esc([...m.nickname][0])}</div>`}<b>${esc(m.nickname)}${m.me ? '(나)' : ''}</b><small>${m.today ? '완료' : '아직'}</small></button>`; }).join('')}</div>
     ${battleHtml()}
     <div class="row2"><button class="go" id="crewShare">친구 초대 링크 보내기</button></div>
     <p class="ccode">초대 코드 <b>${esc(crew.code)}</b> · 다른 크루와 대결할 때도 이 코드를 알려 주세요</p>
@@ -788,6 +796,7 @@ async function joinCrew(code) {
 }
 $('#crew').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.profile) { openProfile(t.dataset.profile); return; }
   try {
     if (t.id === 'crewMake') {
       const n = $('#crewName').value.trim().replace(/\s+/g, ' ');
@@ -985,6 +994,12 @@ function renderFeed() {
   if (!status.entered) { $('#feed').innerHTML = ''; return; }
   const top = cheerHtml();
   const tabs = following.length ? `<div class="ftabs" role="tablist"><button role="tab" data-ftab="all" class="${feedTab === 'all' ? 'on' : ''}" aria-selected="${feedTab === 'all'}">전체</button><button role="tab" data-ftab="following" class="${feedTab === 'following' ? 'on' : ''}" aria-selected="${feedTab === 'following'}">팔로잉 ${following.length}</button></div>` : '';
+  if ($('#main').dataset.view === 'crew') {
+    const cl = posts.filter(p => crewIds.includes(p.user_id));
+    $('#feed').innerHTML = `<h3 class="cfh">크루 피드</h3>` + (!crew ? '<div class="none">크루에 들어가면 크루원들의 인증이 여기 모여요.</div>'
+      : cl.length ? cl.map(postHtml).join('') : '<div class="none">아직 크루원의 최근 인증이 없어요. 오늘 첫 번째로 올려 보세요.</div>');
+    return;
+  }
   const list = feedTab === 'following' && following.length ? posts.filter(p => fset.has(p.user_id)) : posts;
   if (!list.length) { $('#feed').innerHTML = top + tabs + (feedTab === 'following' && following.length ? '<div class="none">팔로잉한 사람의 최근 인증이 아직 없어요.</div>' : '<div class="none">아직 오늘 올라온 인증이 없어요. 첫 번째로 땀을 퍼뜨려 보세요.</div>'); return; }
   $('#feed').innerHTML = top + tabs + list.map(postHtml).join('');
@@ -1404,6 +1419,7 @@ function setView(v) {
   $('#main').dataset.view = v;
   for (const b of document.querySelectorAll('#tabbar [data-go]')) { const on = b.dataset.go === v; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
   window.scrollTo(0, 0);
+  if (me) { try { renderFeed(); } catch (_) {} }
 }
 $('#tabbar').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) setView(b.dataset.go); });
 $('#main').addEventListener('click', e => { const b = e.target.closest('[data-click]'); if (b) $('#' + b.dataset.click).click(); });
