@@ -341,3 +341,7 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .drit b{font-size:13px}.drit small{font-size:11px;color:var(--mute)}
 .drit.on{border-color:var(--fire);box-shadow:0 0 0 1px var(--fire) inset}
 .drit:disabled{opacity:.45}
+.tots{margin-top:12px}.totl{font-size:12px;opacity:.7;margin:0 0 6px}
+.totg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.tot{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column}
+.tot b{font-family:var(--num);font-size:20px;line-height:1.1;color:var(--fire)}.tot span{font-size:12px;opacity:.8}

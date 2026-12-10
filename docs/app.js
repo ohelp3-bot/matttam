@@ -935,6 +935,11 @@ function renderMine() {
   $('#mine').innerHTML = ks.length
     ? ks.map(k => `<span class="chip">${esc(exName(k))} <b>${esc(fmt(t[k], k))}</b></span>`).join('')
     : '<span class="empty">아직 오늘 인증이 없어요. 인증한 만큼 다른 사람 글에 반응할 수 있어요.</span>';
+  // 지금까지 누적 (종목별 총합)
+  const tt = (badges && badges.totals || []).filter(x => num(x.total) > 0);
+  $('#totals').innerHTML = tt.length
+    ? `<p class="totl">지금까지 누적</p><div class="totg">${tt.map(x => `<div class="tot"><b>${esc(fmtVal(num(x.total), x.unit))}</b><span>${esc(x.name)}</span></div>`).join('')}</div>`
+    : '';
 }
 
 function renderInbox() {
