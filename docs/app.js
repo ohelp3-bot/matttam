@@ -1112,7 +1112,7 @@ function renderProfile() {
       <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>`}
         ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
       <div class="prt"><h2 class="pnick"><span class="pnn">${esc(d.nickname)}${d.me ? ' (나)' : ''}</span>${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
-        ${(d.crowns || []).length ? `<div class="pcrs">${d.crowns.map(c => `<span class="pcr">👑 ${esc(exName(c))} 레전드</span>`).join('')}</div>` : ''}
+        ${(d.crowns || []).length ? `<div class="pcrs">${d.crowns.slice(0, 2).map(c => `<span class="pcr">👑 ${esc(exName(c))} 레전드</span>`).join('')}</div>` : ''}
         <p class="psub">${d.me ? '' : `${si + 1}단계 ${esc(STAGES[si].name)} · `}${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button><button class="link pc" data-plist="spread"><b>${d.spread ?? 0}</b><span>물들인</span></button></div></div>
     </div>
