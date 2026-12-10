@@ -387,7 +387,7 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .pback{display:inline-block;margin:0 0 10px;font-size:15px;font-weight:700;color:var(--ink);text-decoration:none;padding:6px 0}
 .cname{background:none;border:0;padding:0;margin-right:6px;font:inherit;font-weight:700;color:var(--ink);min-height:0;cursor:pointer}
 /* 인스타처럼: 사진 옆에 인증 · 팔로워 · 팔로잉 */
-.pcounts{flex:1;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;align-self:center}
+.pcounts{flex:1;display:grid;grid-template-columns:repeat(4,1fr);text-align:center;align-self:center}
 .pc{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:4px 0;min-height:0;color:var(--ink);text-decoration:none}
 .pc b{font-family:var(--num);font-size:20px;line-height:1.1}.pc span{font-size:12px;color:var(--mute)}
 .ppanel .pnm{margin:10px 0 0}
@@ -420,14 +420,17 @@ html,body,button,a,input,select,label,.tabbar{touch-action:manipulation}
 body.metab .tabbar{z-index:12}
 .sheet{z-index:13}
 #psheet{z-index:10}
-.pme{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
-.pme button{min-height:42px;border-radius:14px;font-weight:700;font-size:13px;padding:0 6px}
+.pme{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 0}
+.pme button{min-height:38px;border-radius:12px;font-weight:700;font-size:12px;padding:0 4px;white-space:nowrap}
 /* 프로필 머리: 이름은 숫자 위, 내 피드엔 연속·포인트 줄 */
 .prt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .pnick{margin:0;font-size:20px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:6px}
 .prt .pcounts{align-self:stretch}
-.pstreak{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:12px 0 0}
-.pstreak>div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column}
-.pstreak b{font-family:var(--num);font-size:24px;line-height:1.05}.pstreak span{font-size:12px;color:var(--mute)}
-.pstreak .psk b{font-size:34px;color:var(--fire)}
+.pstreak{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 0}
+.pstreak>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;align-items:baseline;gap:5px}
+.pstreak b{font-family:var(--num);font-size:18px;line-height:1.1}.pstreak span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pstreak .psk b{font-size:22px;color:var(--fire)}
 .ppanel .pst.two{grid-template-columns:repeat(2,1fr)}
+
+.pintro .pedit{display:inline;margin:0;font-style:normal;font-size:14px;text-decoration:none;padding:0 4px;min-height:0}
+.pc span{white-space:nowrap}

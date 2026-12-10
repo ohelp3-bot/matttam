@@ -1113,18 +1113,18 @@ function renderProfile() {
       <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>`}
         ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
       <div class="prt"><h2 class="pnick">${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
-        <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button></div></div>
+        <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button><button class="link pc" data-plist="spread"><b>${d.spread ?? 0}</b><span>물들인</span></button></div></div>
     </div>
-    ${d.me ? `<div class="pme"><button type="button" class="no" data-pmb="badge">🏅 배지 ${badges ? earnedList().length : 0}</button><button type="button" class="no" data-pmb="msg">💬 땀 메시지${msgs.unread ? ` <i class="mbadge">${msgs.unread}</i>` : ''}</button><button type="button" class="no" data-pmb="dress">👕 꾸미기</button></div>
+    ${d.me ? `<div class="pme"><button type="button" class="no" data-pmb="badge">🏅 배지 ${badges ? earnedList().length : 0}</button><button type="button" class="no" data-pmb="msg">💬 땀 메시지${msgs.unread ? ` <i class="mbadge">${msgs.unread}</i>` : ''}</button><button type="button" class="no" data-pmb="dress">👕 꾸미기</button><button type="button" class="no" data-pdiff="1">🔥 난이도</button></div>
     <div class="pstreak"><div class="psk"><b>${d.streak}</b><span>일째 연속</span></div><div><b>${bet && bet.points != null ? bet.points : status.points || 0}</b><span>땀 포인트</span></div><div><b>${si + 1}</b><span>단계 ${esc(STAGES[si].name)}</span></div></div>` : ''}
     <div class="pnm"><p>${d.me ? '' : `${si + 1}단계 ${esc(STAGES[si].name)} · `}${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
       ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
-      <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
+      <p>${d.me ? `운동한 날 ${d.days}일 · ` : ''}${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     ${introHtml(d)}
-    <div class="pfl">
-      ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}
-      ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}</div>
-    <div class="pst${d.me ? ' two' : ''}">${d.me ? '' : `<div><b>${d.streak}일</b><span>연속</span></div>`}<div><b>${d.days}일</b><span>운동한 날</span></div><button class="link pspread" data-plist="spread"><b>${d.spread}명</b><span>물들인 사람 ›</span></button></div>
+    ${d.me ? '' : `<div class="pfl">
+      <button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>
+      ${d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}</div>
+    <div class="pst two"><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div></div>`}
     ${hlHtml(d)}`;
   if (prof.list === 'intro') {
     show($('#pGrid'), false);
@@ -1171,8 +1171,9 @@ function renderProfile() {
 }
 function introHtml(d) {
   const top = d.top || [];
-  const intro = d.intro ? `<p class="pintro">“${esc(d.intro)}”</p>` : d.me ? '' : '';
-  const edit = d.me ? `<button class="link pedit" data-introedit="1">${d.intro ? '소개 고치기' : '+ 내 운동 한 줄 소개 쓰기'}</button>` : '';
+  const fix = d.me ? ` <button class="link pedit" data-introedit="1" aria-label="소개 고치기">✎</button>` : '';
+  const intro = d.intro ? `<p class="pintro">“${esc(d.intro)}”${fix}</p>` : '';
+  const edit = d.me && !d.intro ? `<button class="link pedit" data-introedit="1">+ 내 운동 한 줄 소개 쓰기</button>` : '';
   const chips = top.length ? `<div class="ptop"><b>주력 운동</b><div class="ptrow">${top.map(t => `<${d.me ? 'div' : `button type="button" data-withme="${esc(t.exercise)}" aria-label="${esc(exName(t.exercise))} 나랑 같이 해요"`} class="ptc"><span>${esc(exName(t.exercise))}</span><small>누적 ${esc(fmt(t.total, t.exercise))}</small>${d.me ? '' : '<i>같이 하기 ›</i>'}</${d.me ? 'div' : 'button'}>`).join('')}</div></div>` : '';
   return intro + edit + chips;
 }
@@ -1701,6 +1702,7 @@ const MP_VER = '1.3.0';
 const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`;
 const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 let camRes = null, poseP = null;
+const TL_OK = () => !!(window.Timelapse && window.MediaRecorder && window.createImageBitmap && HTMLCanvasElement.prototype.captureStream);
 const C = { on: false };
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 function loadPose() {
@@ -1740,17 +1742,50 @@ function camLoop() {
       speak(C.st.count <= 10 ? COUNT_WORDS[C.st.count - 1] : String(C.st.count));
     }
     $('#camMsg').textContent = C.st.ok ? '좋아요! 그대로 계속하세요' : C.st.hint;
+    if (C.tl && !C.grab && C.tl.due(performance.now())) tlGrab(v);
   }
   C.raf = requestAnimationFrame(camLoop);
+}
+// 타임랩스용 장면 한 장: 작게 줄이고 그 순간 센 개수를 같이 그려 둠
+function tlGrab(v) {
+  const t = performance.now(), n = C.st.count, tl = C.tl;
+  try {
+    const w = Math.min(540, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); if (!g) return;
+    g.drawImage(v, 0, 0, w, h);
+    const fs = Math.round(w / 7);
+    g.font = `800 ${fs}px system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
+    g.lineWidth = fs / 8; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(String(n), w - fs / 3, h - fs / 3);
+    g.fillStyle = '#fff'; g.fillText(String(n), w - fs / 3, h - fs / 3);
+    C.grab = true;
+    c.toBlob(b => { C.grab = false; if (b && C.tl === tl) tl.add(t, b); }, 'image/jpeg', 0.7);
+  } catch (_) { C.grab = false; }
+}
+// 모은 장면 → 타임랩스 영상. 위쪽에 'N배속 · 카메라가 셈 N회' 띠를 넣음
+async function tlBuild() {
+  const tl = C.tl, n = C.st.count, unit = C.info.unit, sp = tl.speed();
+  const top = `${sp}배속 · 📷 카메라가 셈 ${n}${unit}`;
+  return Timelapse.build(tl.frames, {
+    label: (g, cv) => {
+      const fs = Math.round(cv.width / 20);
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, cv.width, fs * 2);
+      g.font = `700 ${fs}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(top, fs / 2, fs);
+      g.textAlign = 'right'; g.fillStyle = '#ff7a45'; g.fillText('맞땀', cv.width - fs / 2, fs);
+    },
+    progress: p => { if (C.on) $('#camMsg').textContent = `타임랩스 만드는 중… ${Math.round(p * 100)}%`; },
+  });
 }
 function openCam(ex) {
   closeCam();
   const info = EX[ex];
-  Object.assign(C, { on: true, ex, info, running: false, st: RepCount.create(ex), stream: null, rec: null, chunks: [], blob: null, mime: '', snap: null, lastT: -1 });
+  Object.assign(C, { on: true, ex, info, running: false, st: RepCount.create(ex), stream: null, rec: null, chunks: [], blob: null, mime: '', snap: null, lastT: -1, tl: null, grab: false, building: false });
   $('#camT').textContent = `${info.name} — 카메라가 세어 줘요`;
   $('#camN').textContent = '0'; $('#camMsg').textContent = '';
   $('#camRec').checked = !!window.MediaRecorder; $('#camRec').disabled = !window.MediaRecorder;
-  $('#camRecL').textContent = window.MediaRecorder ? `찍은 영상으로 바로 인증하기 (처음 ${MAX_VIDEO_SEC}초, 올리기 전까진 폰 밖으로 안 나가요)` : '이 브라우저는 녹화가 안 돼서 마지막 장면 사진으로 인증해요';
+  $('#camRecL').textContent = TL_OK() ? '타임랩스 영상으로 인증하기 (길게 해도 15초 안쪽으로 줄여요, 올리기 전까진 폰 밖으로 안 나가요)'
+    : window.MediaRecorder ? `찍은 영상으로 바로 인증하기 (처음 ${MAX_VIDEO_SEC}초, 올리기 전까진 폰 밖으로 안 나가요)` : '이 브라우저는 녹화가 안 돼서 마지막 장면 사진으로 인증해요';
   $('#camGo').textContent = '카메라 켜기'; $('#camGo').disabled = false; show($('#camGo'), true); show($('#camDone'), false);
   $('#sheet').classList.remove('open');
   $('#camsheet').classList.add('open');
@@ -1766,7 +1801,8 @@ async function camStart() {
     if (!C.on) { for (const t of stream.getTracks()) t.stop(); return; }
     C.pose = pose; C.stream = stream;
     const v = $('#camVid'); v.srcObject = stream; await v.play().catch(() => {});
-    if ($('#camRec').checked && window.MediaRecorder) {
+    if ($('#camRec').checked && TL_OK()) C.tl = Timelapse.picker({ every: 200, maxFrames: 450 });
+    else if ($('#camRec').checked && window.MediaRecorder) {
       const type = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
       if (type) {
         C.mime = type.split(';')[0];
@@ -1814,6 +1850,13 @@ async function camFinish() {
   const n = C.st.count;
   beep(1200, 0.25);
   show($('#camGo'), false);
+  if (C.tl && n > 0 && C.tl.frames.length >= 2) {
+    C.building = true;
+    try { const r = await tlBuild(); if (C.on && r.blob.size) { C.blob = r.blob; C.mime = r.mime; } }
+    catch (_) { /* 못 만들면 마지막 장면 사진으로 */ }
+    C.building = false;
+    if (!C.on) return;
+  }
   if (n > 0) { speak(`${n}개 완료! 수고했어요`); show($('#camDone'), true); $('#camDone').textContent = `${n}${C.info.unit}로 인증하러 가기`; $('#camMsg').textContent = ''; }
   else { $('#camMsg').textContent = '아직 센 개수가 없어요. 닫고 다시 시도해 주세요.'; }
 }
