@@ -424,10 +424,14 @@ body.metab .tabbar{z-index:12}
 .pme button{min-height:38px;border-radius:12px;font-weight:700;font-size:12px;padding:0 4px;white-space:nowrap}
 /* 프로필 머리: 이름은 숫자 위, 내 피드엔 연속·포인트 줄 */
 .prt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.pnick{margin:0;font-size:20px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:6px}
+.pnick{margin:0;font-size:20px;font-weight:900;padding-left:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.2}
+.pnn{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcrs{display:flex;flex-wrap:wrap;gap:4px;padding-left:6px;margin-top:-2px}
+.pcr{font-size:11px;font-weight:800;color:#ffc24a;background:rgba(255,194,74,.12);border:1px solid rgba(255,194,74,.35);border-radius:999px;padding:2px 7px;white-space:nowrap}
+.psub{margin:-2px 0 0;padding-left:6px;font-size:12px;color:var(--mute);line-height:1.3}
 .prt .pcounts{align-self:stretch}
-.pstreak{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 0}
-.pstreak>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;align-items:baseline;gap:5px}
+.pstreak{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 0}
+.pstreak>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px;display:flex;align-items:baseline;gap:5px}
 .pstreak b{font-family:var(--num);font-size:18px;line-height:1.1}.pstreak span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pstreak .psk b{font-size:22px;color:var(--fire)}
 .ppanel .pst.two{grid-template-columns:repeat(2,1fr)}
