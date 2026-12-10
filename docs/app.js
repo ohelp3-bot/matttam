@@ -23,6 +23,7 @@ let cheers = [], battle = null, following = [], msgs = { unread: 0, items: [] },
 const openMsg = new Set();
 let badges = null, buddy = null, crew = undefined, cond = null;
 const urls = {};
+const avatars = {}, avUrls = {}; // 사용자 id → 프로필 사진 경로 / 경로 → 임시 주소
 const openCmt = new Set();
 let loading = false, pending = false;
 
@@ -328,12 +329,79 @@ async function loadAll() {
       const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
+    try { await loadAvatars([me.id, ...posts.map(p => p.user_id)]); } catch (_) { /* 사진 없이 */ }
   } catch (x) { toast(friendly(x), true); }
   try { render(); } catch (x) { console.error(x); }
   try { renderNews(); renderPushBar(); flushPush(); } catch (_) {}
   } while (pending && me);
   loading = false;
 }
+
+/* ---------- 프로필 사진 ---------- */
+async function loadAvatars(uids) {
+  uids = [...new Set(uids.filter(Boolean))]; if (!uids.length) return;
+  const r = await sb.from('profiles').select('id,avatar_path').in('id', uids);
+  if (r.error) return;
+  for (const x of r.data || []) avatars[x.id] = x.avatar_path || null;
+  const need = [...new Set(uids.map(u => avatars[u]).filter(Boolean))].filter(p => !avUrls[p] || avUrls[p].exp < Date.now());
+  if (!need.length) return;
+  const signed = await sb.storage.from('avatars').createSignedUrls(need, 3600);
+  for (const x of signed.data || []) if (x.signedUrl && x.path) avUrls[x.path] = { url: x.signedUrl, exp: Date.now() + 50 * 60000 };
+}
+const avSrc = uid => { const p = avatars[uid]; return p && avUrls[p] ? avUrls[p].url : null; };
+function avHtml(uid, nick) {
+  const src = avSrc(uid);
+  return src ? `<div class="av avp"><img src="${esc(src)}" alt=""></div>` : `<div class="av" style="background:${color(nick)}">${esc([...nick][0])}</div>`;
+}
+// 사진을 가운데 정사각형으로 잘라 작게 줄임 (그림 기능이 없는 브라우저면 원본 그대로, 2MB 이하만)
+async function squareJpeg(f) {
+  let bmp = null;
+  try { bmp = await createImageBitmap(f); } catch (_) {}
+  const c = document.createElement('canvas'); c.width = c.height = 320;
+  const g = bmp && c.getContext && c.getContext('2d');
+  if (!g) {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) throw new Error('JPG·PNG 사진만 올릴 수 있어요');
+    if (f.size > 2 * 1024 * 1024) throw new Error('사진이 너무 커요 (2MB 이하)');
+    return { blob: f, type: f.type, ext: f.type.split('/')[1].replace('jpeg', 'jpg') };
+  }
+  const k = Math.min(bmp.width, bmp.height);
+  g.drawImage(bmp, (bmp.width - k) / 2, (bmp.height - k) / 2, k, k, 0, 0, 320, 320);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+  if (!blob) throw new Error('사진을 줄이지 못했어요');
+  return { blob, type: 'image/jpeg', ext: 'jpg' };
+}
+async function setMyAvatar(f) {
+  const up = await squareJpeg(f);
+  const path = `${me.id}/a-${Date.now()}.${up.ext}`;
+  unwrap(await sb.storage.from('avatars').upload(path, up.blob, { contentType: up.type, upsert: false }));
+  let old;
+  try { old = unwrap(await sb.rpc('set_avatar', { p_path: path })); }
+  catch (x) { await sb.storage.from('avatars').remove([path]); throw x; }
+  if (old && old !== path) await sb.storage.from('avatars').remove([old]);
+  avatars[me.id] = path;
+}
+async function clearMyAvatar() {
+  const old = unwrap(await sb.rpc('set_avatar', { p_path: null }));
+  if (old) await sb.storage.from('avatars').remove([old]);
+  avatars[me.id] = null;
+}
+
+/* ---------- 화면 색 (다크 · 라이트 · 휴대폰 설정 따라가기) ---------- */
+const THEME_KEY = 'matttam_theme', THEMES = ['dark', 'light', 'auto'];
+const THEME_LABEL = { dark: '🌙 다크', light: '☀️ 라이트', auto: '🌓 자동' };
+function getTheme() { try { const t = localStorage.getItem(THEME_KEY); return THEMES.includes(t) ? t : 'dark'; } catch (_) { return 'dark'; } }
+function applyTheme(t) {
+  document.documentElement.style.colorScheme = t === 'auto' ? '' : t;
+  const dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0d12' : '#f5f6f8');
+  const b = $('#themeBtn'); if (b) { b.textContent = THEME_LABEL[t]; b.setAttribute('aria-label', `화면 색: ${THEME_LABEL[t].slice(3)} (눌러서 바꾸기)`); }
+}
+applyTheme(getTheme());
+$('#themeBtn').addEventListener('click', () => {
+  const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % THEMES.length];
+  try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+  applyTheme(t); toast(`화면 색: ${THEME_LABEL[t].slice(3)}`);
+});
 
 /* ---------- 그리기 ---------- */
 function render() { renderMsgBtn(); renderMine(); renderInbox(); renderGate(); renderFeed(); if (profOpen()) loadProfile(); }
@@ -908,7 +976,7 @@ function postHtml(p) {
     const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
     return `<article class="post">
-      <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기"><div class="av" style="background:${color(p.nickname)}">${esc([...p.nickname][0])}</div>
+      <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기">${avHtml(p.user_id, p.nickname)}
         <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
       <div class="media">${media(p)}<div class="stamp big">${esc(fmt(p.amount, p.exercise))}<small>${esc(exName(p.exercise))}</small></div>${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}</div>
@@ -955,6 +1023,7 @@ async function loadProfile() {
       const signed = unwrap(await sb.storage.from('proofs').createSignedUrls(need, 3600)) || [];
       for (const s of signed) if (s.signedUrl && s.path) urls[s.path] = { url: s.signedUrl, exp: Date.now() + 50 * 60000 };
     }
+    try { await loadAvatars([uid]); } catch (_) {}
     if (prof.list === 'followers' || prof.list === 'following') prof.rows = unwrap(await sb.rpc('follow_list', { p_user: uid, p_kind: prof.list })) || [];
     if (prof.detail) {
       const cm = unwrap(await sb.from('comments').select('id,workout_id,body,created_at,user_id,profiles(nickname)').eq('workout_id', prof.detail).order('created_at')) || [];
@@ -970,7 +1039,8 @@ function renderProfile() {
   const si = stageOf(d.score ?? 50);
   const joined = new Date(d.joined);
   $('#pHead').innerHTML = `<div class="phd">
-      <div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>
+      <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${CHAR_SVG[si]}</div>`}
+        ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
       <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
         <p>${esc(STAGES[si].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
         ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
@@ -1036,6 +1106,14 @@ function hlHtml(d) {
 }
 $('#pHead').addEventListener('click', async e => {
   if (e.target.closest('[data-pdiff]')) { openDiff(); return; }
+  if (e.target.closest('[data-avpick]')) { $('#avIn').value = ''; $('#avIn').click(); return; }
+  const ad = e.target.closest('[data-avdel]');
+  if (ad) {
+    if (!window.confirm('프로필 사진을 지울까요?')) return;
+    ad.disabled = true;
+    try { await clearMyAvatar(); toast('프로필 사진을 지웠어요'); } catch (x) { toast(friendly(x), true); }
+    renderProfile(); renderFeed(); return;
+  }
   if (e.target.closest('[data-introedit]') && prof.data) { prof.list = 'intro'; prof.detail = null; renderProfile(); $('#introIn')?.focus(); return; }
   const wm = e.target.closest('[data-withme]');
   if (wm && prof.data) {
@@ -1704,6 +1782,12 @@ async function openStory(p) {
 $('#sShare').addEventListener('click', async () => {
   try { await navigator.share({ files: [storyFile], title: '맞땀' }); }
   catch (x) { if (x && x.name !== 'AbortError') toast('공유가 막혔어요. "이미지 저장"으로 저장해서 올려 주세요', true); }
+});
+$('#avIn').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  toast('사진 올리는 중…');
+  try { await setMyAvatar(f); await loadAvatars([me.id]); toast('프로필 사진을 바꿨어요'); } catch (x) { toast(friendly(x), true); }
+  renderProfile(); renderFeed();
 });
 $('#sClose').addEventListener('click', () => $('#ssheet').classList.remove('open'));
 $('#ssheet').addEventListener('click', e => { if (e.target.id === 'ssheet') $('#ssheet').classList.remove('open'); });
