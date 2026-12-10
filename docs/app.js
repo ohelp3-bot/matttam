@@ -120,7 +120,7 @@ sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session
 
 async function onSession(session) {
   if (!session) {
-    me = null; $('#pw').value = ''; document.querySelector('[data-tab="login"]').click(); show($('#authBox'), true); show($('#main'), false); show($('#who'), false); show($('#openBtn'), false); show($('#tabbar'), false);
+    me = null; $('#pw').value = ''; document.querySelector('[data-tab="login"]').click(); show($('#authBox'), true); show($('#main'), false); show($('#who'), false); show($('#openBtn'), false); show($('#tabbar'), false); setView('home');
     return;
   }
   if (me && me.id === session.user.id) return;
@@ -1029,7 +1029,7 @@ function postHtml(p) {
       ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
       ${mine ? `<button class="invbtn story" data-story="${p.id}">인스타 스토리 카드 만들기</button>` : ''}
       ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
-      ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
+      ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><button class="cname" data-profile="${c.user_id}">${esc(c.profiles?.nickname || '')}</button>${esc(c.body)}</div>`).join('')}</div>` : ''}
       ${ok && !mine && openMsg.has(p.id) ? `<form class="cform mform" data-mform="${p.id}"><input type="text" maxlength="200" placeholder="${esc(p.nickname)}님에게만 보내는 땀 메시지" aria-label="땀 메시지"><button>보내기</button></form>` : ''}
       ${ok && openCmt.has(p.id) ? `<form class="cform" data-form="${p.id}"><input type="text" maxlength="200" placeholder="같은 땀을 흘린 사람으로서 한마디" aria-label="댓글"><button>등록</button></form>` : ''}
     </article>`;
@@ -1045,6 +1045,7 @@ function openProfile(uid) {
   $('#psheet').classList.add('open');
   loadProfile();
 }
+$('#pTop').addEventListener('click', () => closeProfile());
 function closeProfile() { $('#psheet').classList.remove('open'); prof.uid = null; }
 async function loadProfile() {
   const uid = prof.uid; if (!uid) return;
@@ -1078,16 +1079,17 @@ function renderProfile() {
   $('#pHead').innerHTML = `<div class="phd">
       <div class="pavw">${avSrc(d.id) ? `<div class="pav pph"><img src="${esc(avSrc(d.id))}" alt="${esc(d.nickname)} 프로필 사진"></div><div class="pmini" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>` : `<div class="pav" title="${esc(STAGES[si].name)}">${charSvg(d.id, d.score ?? 50, prof.posts)}</div>`}
         ${d.me ? `<div class="pavbs"><button class="link pavbtn" data-avpick="1">${avSrc(d.id) ? '사진 바꾸기' : '사진 넣기'}</button>${avSrc(d.id) ? '<button class="link pavbtn" data-avdel="1">지우기</button>' : ''}</div>` : ''}</div>
-      <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
-        <p>${si + 1}단계 ${esc(STAGES[si].name)} · ${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
-        ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
-        <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
+      <div class="pcounts"><div class="pc"><b>${d.posts}</b><span>인증</span></div><button class="link pc" data-plist="followers"><b>${d.followers ?? 0}</b><span>팔로워</span></button><button class="link pc" data-plist="following"><b>${d.following ?? 0}</b><span>팔로잉</span></button></div>
     </div>
+    <div class="pnm"><h2>${esc(d.nickname)}${d.me ? ' (나)' : ''}${d.title ? ` <span class="ttl">${esc(d.title)}</span>` : ''}</h2>
+      <p>${si + 1}단계 ${esc(STAGES[si].name)} · ${esc(Char.BUILDS[Char.buildOf(exList(prof.posts))].name)} · ${d.score ?? 50}점${d.crew ? ' · 크루 ' + esc(d.crew) : ''}</p>
+      ${(d.crowns || []).length ? `<p class="pcrown">${d.crowns.map(c => `👑 ${esc(exName(c))} 레전드`).join(' · ')}</p>` : ''}
+      <p>${joined.getFullYear()}년 ${joined.getMonth() + 1}월 ${joined.getDate()}일 가입</p></div>
     ${introHtml(d)}
-    <div class="pst"><div><b>${d.posts}</b><span>인증</span></div><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
-    <div class="pfl"><button class="link" data-plist="followers"><b>${d.followers ?? 0}</b> 팔로워</button><button class="link" data-plist="following"><b>${d.following ?? 0}</b> 팔로잉</button>
-      ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}
-      ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}</div>
+    <div class="pfl">
+      ${d.me ? `<button class="no pfbtn" data-pdiff="1">입장 난이도</button>` : `<button class="${d.i_follow ? 'no' : 'go'} pfbtn" data-pfollow="${d.i_follow ? 'off' : 'on'}">${d.i_follow ? '팔로잉 ✓' : d.follows_me ? '맞팔로우' : '팔로우'}</button>`}
+      ${d.me ? '' : d.dueling ? '<span class="hint pduing">1:1 대결 중</span>' : '<button class="no pfbtn pduel" data-pduel="1">1:1 대결</button>'}</div>
+    <div class="pst"><div><b>${d.streak}일</b><span>연속</span></div><div><b>${d.days}일</b><span>운동한 날</span></div><div><b>${d.spread}명</b><span>물들인 사람</span></div></div>
     ${hlHtml(d)}`;
   if (prof.list === 'intro') {
     show($('#pGrid'), false);
@@ -1376,14 +1378,15 @@ function openSheet(ex, amt, hint, insp) {
 }
 const closeSheet = () => $('#sheet').classList.remove('open');
 $('#openBtn').addEventListener('click', () => openSheet(EX_ORDER[0]));
-$('#tabbar').addEventListener('click', e => {
-  const b = e.target.closest('[data-go]'); if (!b) return;
-  const go = b.dataset.go;
-  if (go === 'me') { openProfile(me.id); return; }
-  const el = go === 'home' ? null : $('#' + go);
-  if (el && !el.innerHTML.trim()) { toast(go === 'crew' ? '크루는 오늘 인증하면 열려요' : '레전드는 오늘 인증하면 열려요'); }
-  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
-});
+// 아래 탭: 홈 · 함께(크루·짝꿍·대결) · 레전드(왕관·연속 내기) · 나(캐릭터·프로필) 화면 전환
+function setView(v) {
+  $('#main').dataset.view = v;
+  for (const b of document.querySelectorAll('#tabbar [data-go]')) { const on = b.dataset.go === v; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
+  window.scrollTo(0, 0);
+}
+$('#tabbar').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) setView(b.dataset.go); });
+$('#main').addEventListener('click', e => { const b = e.target.closest('[data-click]'); if (b) $('#' + b.dataset.click).click(); });
+setView('home');
 $('#exBtns').addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
 let rTimer;
 $('#exName').addEventListener('input', () => {

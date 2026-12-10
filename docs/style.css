@@ -370,3 +370,25 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .tabbar .fab svg{width:30px;height:30px;stroke-width:2.6}
 .tabbar .fab[hidden]{display:grid}
 .post .stamp.big small.u{display:inline;font-size:22px;margin-left:4px;font-family:"Noto Sans KR",sans-serif}
+/* ---------- 탭별 화면 ---------- */
+#main[data-view="home"] [data-v]:not([data-v~="home"]),
+#main[data-view="crew"] [data-v]:not([data-v~="crew"]),
+#main[data-view="legend"] [data-v]:not([data-v~="legend"]),
+#main[data-view="me"] [data-v]:not([data-v~="me"]){display:none!important}
+.vtitle{font-size:28px;font-weight:900;margin:8px 18px 4px;letter-spacing:-.02em}
+.meview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 14px}
+.meview button{min-height:48px;border-radius:16px;font-weight:700;font-size:14px}
+#main{min-height:calc(100vh - 220px)}
+.tabbar button.on{color:var(--fire)}
+/* 프로필(친구 피드)은 전체 화면 페이지로 */
+#psheet{background:var(--bg);align-items:stretch}
+#psheet .ppanel{width:min(560px,100%);min-height:100%;max-height:100%;border-radius:0;background:var(--bg);padding-top:calc(10px + env(safe-area-inset-top))}
+.pback{display:inline-block;margin:0 0 10px;font-size:15px;font-weight:700;color:var(--ink);text-decoration:none;padding:6px 0}
+.cname{background:none;border:0;padding:0;margin-right:6px;font:inherit;font-weight:700;color:var(--ink);min-height:0;cursor:pointer}
+/* 인스타처럼: 사진 옆에 인증 · 팔로워 · 팔로잉 */
+.pcounts{flex:1;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;align-self:center}
+.pc{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:4px 0;min-height:0;color:var(--ink);text-decoration:none}
+.pc b{font-family:var(--num);font-size:20px;line-height:1.1}.pc span{font-size:12px;color:var(--mute)}
+.ppanel .pnm{margin:10px 0 0}
+.ppanel .pfl{margin:12px 0 0}.ppanel .pfl .pfbtn{margin-left:0;flex:1}
+.ppanel .pst{grid-template-columns:repeat(3,1fr)}
