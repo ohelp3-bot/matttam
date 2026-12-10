@@ -922,6 +922,7 @@ function postHtml(p) {
       ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
       ${!mine && p.media_type === 'video' && EX[p.exercise] && !EX[p.exercise].track && urls[p.media_path] ? `<button class="invbtn" data-together="${p.id}">이 영상이랑 같이하기</button>` : ''}
       ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
+      ${mine ? `<button class="invbtn story" data-story="${p.id}">인스타 스토리 카드 만들기</button>` : ''}
       ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
       ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><b>${esc(c.profiles?.nickname || '')}</b>${esc(c.body)}</div>`).join('')}</div>` : ''}
       ${ok && !mine && openMsg.has(p.id) ? `<form class="cform mform" data-mform="${p.id}"><input type="text" maxlength="200" placeholder="${esc(p.nickname)}님에게만 보내는 땀 메시지" aria-label="땀 메시지"><button>보내기</button></form>` : ''}
@@ -1178,6 +1179,9 @@ async function feedClick(e) {
       openWorkout({ ex: p.exercise, info: EX[p.exercise], goal: p.amount, insp: p.id, friend: urls[p.media_path]?.url, friendName: p.nickname });
     } else if (t.dataset.invite) {
       const p = find(t.dataset.invite); closeProfile(); openInvite(p);
+    } else if (t.dataset.story) {
+      const p = find(t.dataset.story); t.disabled = true; t.textContent = '카드 만드는 중…';
+      try { await openStory(p); } finally { t.disabled = false; t.textContent = '인스타 스토리 카드 만들기'; }
     } else if (t.dataset.del) {
       const p = find(t.dataset.del);
       if (!window.confirm('이 인증을 삭제할까요? 사진·영상도 함께 지워져요.')) return;
@@ -1661,6 +1665,48 @@ $('#camDone').addEventListener('click', () => {
   }
   $('#shHint').textContent = `카메라가 ${n}${EX[ex].unit} 셌어요. "📷 카메라가 셈" 표시가 붙어요.`;
 });
+
+/* ---------- 인스타 스토리 공유 카드 ---------- */
+let storyFile = null;
+function loadImg(src) {
+  return new Promise(res => {
+    const i = new Image(); let done = false; const end = v => { if (!done) { done = true; res(v); } };
+    i.crossOrigin = 'anonymous'; i.onload = () => end(i); i.onerror = () => end(null); i.src = src;
+    setTimeout(() => end(null), 6000);
+  });
+}
+const toBlobP = c => new Promise(r => c.toBlob(r, 'image/png'));
+async function storyBlob(p) {
+  if (!window.StoryCard) throw new Error('카드를 만들 수 없어요');
+  try { await Promise.all([document.fonts?.load?.('700 100px "Space Grotesk"'), document.fonts?.load?.('900 72px "Noto Sans KR"')]); } catch (_) { /* 기본 글꼴로 */ }
+  const info = EX[p.exercise] || { unit: '' };
+  const n = num(p.amount);
+  const d = { amount: info.unit === 'km' ? Math.round(n * 10) / 10 : Math.round(n), unit: info.unit || '', exercise: exName(p.exercise), cam: !!p.cam, streak: badges ? badges.streak || 0 : 0,
+    spread: p.spread || 0, nickname: p.nickname || me?.nickname || '', site: SITE.replace(/^https?:\/\//, '').replace(/\/$/, '') };
+  const src = p.media_type === 'image' ? urls[p.media_path]?.url : null;
+  const img = src ? await loadImg(src) : null;
+  const c = document.createElement('canvas');
+  if (img) { try { StoryCard.draw(c, d, img); const b = await toBlobP(c); if (b) return b; } catch (_) { /* 사진 없이 다시 */ } }
+  StoryCard.draw(c, d, null);
+  const b = await toBlobP(c); if (!b) throw new Error('카드를 만들지 못했어요');
+  return b;
+}
+async function openStory(p) {
+  const blob = await storyBlob(p);
+  storyFile = new File([blob], `matttam-${p.id}.png`, { type: 'image/png' });
+  const u = URL.createObjectURL(blob);
+  $('#sImg').src = u; $('#sSave').href = u; $('#sSave').download = storyFile.name;
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [storyFile] }));
+  show($('#sShare'), canShare);
+  $('#sHint').textContent = canShare ? '"공유하기" → 인스타그램 → 스토리를 고르면 바로 올라가요.' : '이미지를 저장한 뒤 인스타그램 스토리에서 올려 주세요.';
+  $('#ssheet').classList.add('open');
+}
+$('#sShare').addEventListener('click', async () => {
+  try { await navigator.share({ files: [storyFile], title: '맞땀' }); }
+  catch (x) { if (x && x.name !== 'AbortError') toast('공유가 막혔어요. "이미지 저장"으로 저장해서 올려 주세요', true); }
+});
+$('#sClose').addEventListener('click', () => $('#ssheet').classList.remove('open'));
+$('#ssheet').addEventListener('click', e => { if (e.target.id === 'ssheet') $('#ssheet').classList.remove('open'); });
 
 /* ---------- 같이하자 초대 ---------- */
 let ipost = null; const picked = new Map();

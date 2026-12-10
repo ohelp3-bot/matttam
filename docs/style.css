@@ -320,3 +320,6 @@ label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
 .camn{position:absolute;right:14px;top:8px;font-family:var(--num);font-weight:700;font-size:72px;line-height:1;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.6)}
 .camb{position:absolute;right:12px;bottom:12px;background:rgba(10,14,30,.72);color:#fff;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:700;pointer-events:none}
 .mine .chip{background:rgba(255,255,255,.12);border:0;color:#fff;min-height:0;padding:4px 10px;font-size:14px}
+.simg{display:block;width:min(260px,70%);aspect-ratio:9/16;margin:0 auto 12px;border-radius:18px;border:1px solid var(--line);background:var(--soft);object-fit:cover}
+.sbtn{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:14px;text-decoration:none;font-weight:700;padding:0 12px}
+.invbtn.story{background:var(--fire);color:var(--onfire);font-weight:900}
