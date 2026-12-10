@@ -1027,14 +1027,17 @@ const numPart = p => { const e = EX[p.exercise], n = num(p.amount); return e && 
 const unitPart = p => (EX[p.exercise] && EX[p.exercise].unit) || '';
 function postHtml(p) {
     const mine = p.user_id === me.id, ok = p.can_react, need = `${exName(p.exercise)} ${fmt(p.amount, p.exercise)}`;
+    const cir = !!p.circuit && Array.isArray(p.parts);
     const cs = comments[p.id] || [], sent = sentMap[p.id] || [];
     return `<article class="post">
       <div class="ph"><button class="phbtn" data-profile="${p.user_id}" aria-label="${esc(p.nickname)} 프로필 보기">${avHtml(p.user_id, p.nickname)}
-        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${esc(exName(p.exercise))} · ${esc(ago(p.created_at))}</small></div></button>
+        <div class="nm"><b>${esc(p.nickname)}${mine ? ' (나)' : ''}${p.title ? ` <span class="ttl">${esc(p.title)}</span>` : ''}</b><small>${cir ? '🔁 서킷' : esc(exName(p.exercise))} · ${esc(ago(p.created_at))}</small></div></button>
         ${mine ? `<button class="link del" data-del="${p.id}">삭제</button>` : ''}</div>
-      <div class="media${ok ? '' : ' locked'}">${media(p, ok)}${p.cam ? '<span class="camb">📷 카메라가 셈</span>' : ''}
-        ${ok ? `<div class="stamp big">${esc(numPart(p))}<small class="u">${esc(unitPart(p))}</small></div>`
+      <div class="media${ok ? '' : ' locked'}">${media(p, ok)}${p.cam && !cir ? '<span class="camb">📷 카메라가 셈</span>' : ''}
+        ${ok && cir ? `<div class="stamp big cirst">서킷<small class="u">${p.parts.length}종목</small></div>`
+             : ok ? `<div class="stamp big">${esc(numPart(p))}<small class="u">${esc(unitPart(p))}</small></div>`
              : `<div class="lock"><div class="lkn">${esc(numPart(p))}<small>${esc(unitPart(p))}</small></div><p>나도 <b>${esc(need)}</b>를 하면 열려요</p><small>사진, 응원, 댓글이 모두 잠겨 있어요</small><button class="go" data-unlock="${p.id}">나도 ${esc(need)} 하러 가기</button></div>`}</div>
+      ${cir ? `<div class="cparts">${p.parts.map(x => `<span class="cpt"><b>${esc(exName(x.exercise))}</b> ${esc(fmt(x.amount, x.exercise))}${x.cam ? ' 📷' : ''}</span>`).join('')}</div>` : ''}
       ${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}
       <div class="act">
         <button data-like="${p.id}" class="${ok ? 'like' : 'lk'}${p.liked ? ' on' : ''}" ${ok ? '' : 'disabled'}>${ok ? (p.liked ? '응원함' : '응원하기') : '응원 잠김'} · ${p.like_count}</button>
@@ -1042,9 +1045,9 @@ function postHtml(p) {
         ${ok && !mine ? `<button data-msg="${p.id}" aria-label="${esc(p.nickname)}님에게 땀 메시지">메시지</button>` : ''}
       </div>
       ${p.spread ? `<div class="spread">이 인증을 보고 ${p.spread}명이 따라 운동했어요</div>` : ''}
-      ${!mine && p.media_type === 'video' && EX[p.exercise] && !EX[p.exercise].track && urls[p.media_path] ? `<button class="invbtn" data-together="${p.id}">이 영상이랑 같이하기</button>` : ''}
-      ${mine ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
-      ${mine ? `<button class="invbtn story" data-story="${p.id}">인스타 스토리 카드 만들기</button>` : ''}
+      ${!cir && !mine && p.media_type === 'video' && EX[p.exercise] && !EX[p.exercise].track && urls[p.media_path] ? `<button class="invbtn" data-together="${p.id}">이 영상이랑 같이하기</button>` : ''}
+      ${mine && !cir ? `<button class="invbtn" data-invite="${p.id}">친구에게 "같이하자" 보내기</button>` : ''}
+      ${mine && !cir ? `<button class="invbtn story" data-story="${p.id}">인스타 스토리 카드 만들기</button>` : ''}
       ${sent.length ? `<div class="sent">${sent.map(x => `<div><span>${esc(x.to_nickname)}</span>${x.completed_at ? '<span class="ok">같이 했어요 +10P</span>' : `<span class="wait">${esc(left(x.deadline))}</span>`}</div>`).join('')}</div>` : ''}
       ${cs.length ? `<div class="cmts">${cs.map(c => `<div class="c"><button class="cname" data-profile="${c.user_id}">${esc(c.profiles?.nickname || '')}</button>${esc(c.body)}</div>`).join('')}</div>` : ''}
       ${ok && !mine && openMsg.has(p.id) ? `<form class="cform mform" data-mform="${p.id}"><input type="text" maxlength="200" placeholder="${esc(p.nickname)}님에게만 보내는 땀 메시지" aria-label="땀 메시지"><button>보내기</button></form>` : ''}
@@ -1164,6 +1167,7 @@ function renderProfile() {
   $('#pGrid').innerHTML = prof.posts.length ? prof.posts.map(x => {
     const u = urls[x.media_path]?.url;
     const m = !u ? '' : x.media_type === 'video' ? `<video src="${esc(u)}#t=0.1" muted playsinline preload="metadata"></video><i class="pvid" aria-hidden="true">▶</i>` : `<img src="${esc(u)}" alt="" loading="lazy">`;
+    if (x.circuit && Array.isArray(x.parts)) return `<button class="pcell" data-pshow="${x.id}" aria-label="서킷 ${x.parts.length}종목 인증 보기">${m}<span>🔁 서킷<small>${x.parts.length}종목</small></span></button>`;
     return `<button class="pcell" data-pshow="${x.id}" aria-label="${esc(exName(x.exercise))} ${esc(fmt(x.amount, x.exercise))} 인증 보기">${m}<span>${esc(fmt(x.amount, x.exercise))}<small>${esc(exName(x.exercise))}</small></span></button>`;
   }).join('') : `<p class="hint pempty">${d.me ? '아직 올린 인증이 없어요. 첫 인증을 올려 보세요!' : '아직 올린 인증이 없어요.'}</p>`;
 }
@@ -1420,6 +1424,7 @@ function syncUnit() {
 }
 function openSheet(ex, amt, hint, insp) {
   $('#form').reset(); file = null; inspired = insp || null; fixedEx = false; camRes = null;
+  show($('#cirBtn'), !!status.entered && !insp && !!window.RepCount);
   $('#prev').innerHTML = ''; $('#err').textContent = '';
   pick(EX[ex] ? ex : EX_ORDER[0]);
   if (amt) $('#amt').value = num(amt);
@@ -1466,7 +1471,9 @@ function openVideo(id) {
   const p = posts.find(x => String(x.id) === String(id)) || prof.posts.find(x => String(x.id) === String(id));
   const u = p && urls[p.media_path]?.url; if (!u) return;
   const v = $('#vfV'); v.src = u; v.muted = false; v.currentTime = 0;
-  $('#vfCap').innerHTML = `<b>${esc(p.nickname)}</b> · ${esc(exName(p.exercise))} ${esc(fmt(p.amount, p.exercise))}${p.cam ? ' · 📷 카메라가 셈' : ''}`;
+  $('#vfCap').innerHTML = p.circuit && Array.isArray(p.parts)
+    ? `<b>${esc(p.nickname)}</b> · 🔁 서킷 · ${p.parts.map(x => `${esc(exName(x.exercise))} ${esc(fmt(x.amount, x.exercise))}`).join(' · ')}`
+    : `<b>${esc(p.nickname)}</b> · ${esc(exName(p.exercise))} ${esc(fmt(p.amount, p.exercise))}${p.cam ? ' · 📷 카메라가 셈' : ''}`;
   $('#vfull').hidden = false; document.body.classList.add('vfon'); show($('#vfP'), false);
   try { v.play()?.catch(() => show($('#vfP'), true)); } catch (_) { /* jsdom */ }
   try { history.pushState({ vfull: 1 }, ''); } catch (_) { /* 무시 */ }
@@ -1481,7 +1488,7 @@ window.addEventListener('popstate', hideVideo);
 document.addEventListener('click', e => { const b = e.target.closest('[data-vfull]'); if (b) { e.preventDefault(); openVideo(b.dataset.vfull); } });
 $('#vfX').addEventListener('click', closeVideo);
 $('#vfV').addEventListener('click', () => { const v = $('#vfV'); if (v.paused) { try { v.play(); } catch (_) {} show($('#vfP'), false); } else { v.pause(); show($('#vfP'), true); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeVideo(); closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeCam(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeVideo(); $('#cirsheet').classList.remove('open'); closeSheet(); closeInv(); $('#bsheet').classList.remove('open'); closeY(); $('#csheet').classList.remove('open'); closeWorkout(); closeCam(); closeProfile(); $('#msheet').classList.remove('open'); $('#dsheet').classList.remove('open'); } });
 
 function videoSeconds(f) {
   return new Promise(res => {
@@ -1744,7 +1751,7 @@ function camDraw(pts) {
   if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
   const g = cv.getContext('2d'); if (!g) return; g.clearRect(0, 0, cv.width, cv.height);
   if (!pts) return;
-  g.lineWidth = Math.max(3, cv.width / 120); g.strokeStyle = C.st.ok ? '#3ddc84' : 'rgba(255,255,255,.55)'; g.lineCap = 'round';
+  g.lineWidth = Math.max(3, cv.width / 120); g.strokeStyle = C.st && C.st.ok ? '#3ddc84' : 'rgba(255,255,255,.55)'; g.lineCap = 'round';
   for (const [a, b] of BONES) {
     const p = pts[a], q = pts[b]; if ((p.visibility ?? 1) < 0.5 || (q.visibility ?? 1) < 0.5) continue;
     g.beginPath(); g.moveTo(p.x * cv.width, p.y * cv.height); g.lineTo(q.x * cv.width, q.y * cv.height); g.stroke();
@@ -1755,23 +1762,29 @@ function camLoop() {
   const v = $('#camVid');
   if (v.readyState >= 2 && v.currentTime !== C.lastT) {
     C.lastT = v.currentTime;
-    let pts = null;
-    try { pts = C.pose.detectForVideo(v, performance.now()).landmarks?.[0] || null; } catch (_) { /* 한 장 건너뜀 */ }
-    const before = C.st.count;
-    C.st.update(pts, performance.now(), v.videoWidth, v.videoHeight);
-    camDraw(pts);
-    if (C.st.count > before) {
-      $('#camN').textContent = C.st.count; beep(880);
-      speak(C.st.count <= 10 ? COUNT_WORDS[C.st.count - 1] : String(C.st.count));
+    if (C.st) {
+      let pts = null;
+      try { pts = C.pose.detectForVideo(v, performance.now()).landmarks?.[0] || null; } catch (_) { /* 한 장 건너뜀 */ }
+      const before = C.st.count;
+      C.st.update(pts, performance.now(), v.videoWidth, v.videoHeight);
+      camDraw(pts);
+      if (C.st.count > before) {
+        $('#camN').textContent = C.st.count; beep(880);
+        speak(C.st.count <= 10 ? COUNT_WORDS[C.st.count - 1] : String(C.st.count));
+        if (C.cir && C.st.count >= C.cir.plan[C.cir.i].goal) cirNext();
+      }
+      if (C.running) $('#camMsg').textContent = C.st.ok ? '좋아요! 그대로 계속하세요' : C.st.hint;
+    } else {
+      camDraw(null);
+      $('#camMsg').textContent = `카메라가 못 세는 종목이에요. ${C.cir ? C.cir.plan[C.cir.i].goal : ''}${C.info.unit} 다 하면 "다음 종목"을 눌러 주세요`;
     }
-    $('#camMsg').textContent = C.st.ok ? '좋아요! 그대로 계속하세요' : C.st.hint;
     if (C.tl && !C.grab && C.tl.due(performance.now())) tlGrab(v);
   }
   C.raf = requestAnimationFrame(camLoop);
 }
 // 타임랩스용 장면 한 장: 작게 줄이고 그 순간 센 개수를 같이 그려 둠
 function tlGrab(v) {
-  const t = performance.now(), n = C.st.count, tl = C.tl;
+  const t = performance.now(), n = C.st ? C.st.count : '', tl = C.tl, nm = C.cir ? C.info.name : '';
   try {
     const w = Math.min(540, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1781,31 +1794,54 @@ function tlGrab(v) {
     g.font = `800 ${fs}px system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
     g.lineWidth = fs / 8; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(String(n), w - fs / 3, h - fs / 3);
     g.fillStyle = '#fff'; g.fillText(String(n), w - fs / 3, h - fs / 3);
+    if (nm) {
+      const f2 = Math.round(fs / 2.6), y2 = h - fs / 3 - (n === '' ? 0 : fs * 1.02);
+      g.font = `800 ${f2}px system-ui, sans-serif`; g.lineWidth = f2 / 6;
+      g.strokeText(nm, w - fs / 3, y2); g.fillText(nm, w - fs / 3, y2);
+    }
     C.grab = true;
     c.toBlob(b => { C.grab = false; if (b && C.tl === tl) tl.add(t, b); }, 'image/jpeg', 0.7);
   } catch (_) { C.grab = false; }
 }
 // 모은 장면 → 타임랩스 영상. 위쪽에 'N배속 · 카메라가 셈 N회' 띠를 넣음
 async function tlBuild() {
-  const tl = C.tl, n = C.st.count, unit = C.info.unit, sp = tl.speed();
-  const top = `${sp}배속 · 📷 카메라가 셈 ${n}${unit}`;
+  const tl = C.tl, sp = tl.speed();
+  const top = C.cir ? `🔁 서킷 · ${sp}배속` : `${sp}배속 · 📷 카메라가 셈 ${C.st.count}${C.info.unit}`;
+  const sub = C.cir ? C.cir.done.filter(x => x.n > 0).map(x => `${exName(x.ex)} ${fmt(x.n, x.ex)}`).join(' · ') : '';
   return Timelapse.build(tl.frames, {
     label: (g, cv) => {
       const fs = Math.round(cv.width / 20);
-      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, cv.width, fs * 2);
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, cv.width, sub ? fs * 3.3 : fs * 2);
       g.font = `700 ${fs}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillText(top, fs / 2, fs);
       g.textAlign = 'right'; g.fillStyle = '#ff7a45'; g.fillText('맞땀', cv.width - fs / 2, fs);
+      if (sub) { g.font = `600 ${Math.round(fs * 0.72)}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(sub, fs / 2, fs * 2.35, cv.width - fs); }
     },
     progress: p => { if (C.on) $('#camMsg').textContent = `타임랩스 만드는 중… ${Math.round(p * 100)}%`; },
   });
 }
-function openCam(ex) {
+const camCounter = ex => (window.RepCount && RepCount.KINDS.includes(ex) ? RepCount.create(ex) : null);
+const cirTitle = () => { const c = C.cir, s = c.plan[c.i]; return `🔁 서킷 ${c.i + 1}/${c.plan.length} · ${exName(s.ex)} 목표 ${fmt(s.goal, s.ex)}`; };
+// 서킷: 지금 종목을 기록하고 다음 종목으로 (마지막이면 끝내기)
+function cirSeg() { const s = C.cir.plan[C.cir.i]; return { ex: s.ex, n: C.st ? C.st.count : s.goal, cam: !!C.st && C.st.count > 0, counted: !!C.st }; }
+function cirNext() {
+  if (!C.cir || !C.running) return;
+  C.cir.done.push(cirSeg());
+  if (C.cir.i >= C.cir.plan.length - 1) { camFinish(); return; }
+  C.cir.i++;
+  const s = C.cir.plan[C.cir.i];
+  Object.assign(C, { ex: s.ex, info: EX[s.ex], st: camCounter(s.ex) });
+  $('#camN').textContent = C.st ? '0' : '–'; $('#camT').textContent = cirTitle();
+  beep(660, 0.2); speak(`다음, ${C.info.name} ${fmt(s.goal, s.ex)}`);
+}
+function openCam(ex, plan) {
   closeCam();
+  const cir = Array.isArray(plan) && plan.length >= 2 ? { plan, i: 0, done: [] } : null;
+  if (cir) ex = plan[0].ex;
   const info = EX[ex];
-  Object.assign(C, { on: true, ex, info, running: false, st: RepCount.create(ex), stream: null, rec: null, chunks: [], blob: null, mime: '', snap: null, lastT: -1, tl: null, grab: false, building: false });
-  $('#camT').textContent = `${info.name} — 카메라가 세어 줘요`;
-  $('#camN').textContent = '0'; $('#camMsg').textContent = '';
+  Object.assign(C, { on: true, ex, info, running: false, st: camCounter(ex), cir, stream: null, rec: null, chunks: [], blob: null, mime: '', snap: null, lastT: -1, tl: null, grab: false, building: false });
+  $('#camT').textContent = cir ? cirTitle() : `${info.name} — 카메라가 세어 줘요`;
+  $('#camN').textContent = C.st ? '0' : '–'; $('#camMsg').textContent = ''; show($('#camNext'), false);
   $('#camRec').checked = !!window.MediaRecorder; $('#camRec').disabled = !window.MediaRecorder;
   $('#camRecL').textContent = TL_OK() ? '타임랩스 영상으로 인증하기 (길게 해도 15초 안쪽으로 줄여요, 올리기 전까진 폰 밖으로 안 나가요)'
     : window.MediaRecorder ? `찍은 영상으로 바로 인증하기 (처음 ${MAX_VIDEO_SEC}초, 올리기 전까진 폰 밖으로 안 나가요)` : '이 브라우저는 녹화가 안 돼서 마지막 장면 사진으로 인증해요';
@@ -1837,7 +1873,8 @@ async function camStart() {
     }
     $('#camRec').disabled = true;
     C.running = true; b.disabled = false; b.textContent = '끝내기';
-    speak('시작');
+    show($('#camNext'), !!C.cir);
+    speak(C.cir ? `시작, ${C.info.name} ${fmt(C.cir.plan[0].goal, C.ex)}` : '시작');
     camLoop();
   } catch (x) {
     b.disabled = false; b.textContent = '다시 시도';
@@ -1867,35 +1904,44 @@ async function camSnap() {
   } catch (_) { return null; }
 }
 async function camFinish() {
-  C.running = false; cancelAnimationFrame(C.raf);
+  if (C.cir && C.running && C.cir.done.length <= C.cir.i) C.cir.done.push(cirSeg());
+  C.running = false; cancelAnimationFrame(C.raf); show($('#camNext'), false);
   if (!C.blob) C.snap = await camSnap();
   await camStopRec(); camStopStream();
-  const n = C.st.count;
+  const n = C.cir ? C.cir.done.filter(x => x.n > 0).length : C.st.count;
   beep(1200, 0.25);
   show($('#camGo'), false);
-  if (C.tl && n > 0 && C.tl.frames.length >= 2) {
+  if (C.tl && (C.cir ? n >= 2 : n > 0) && C.tl.frames.length >= 2) {
     C.building = true;
     try { const r = await tlBuild(); if (C.on && r.blob.size) { C.blob = r.blob; C.mime = r.mime; } }
     catch (_) { /* 못 만들면 마지막 장면 사진으로 */ }
     C.building = false;
     if (!C.on) return;
   }
-  if (n > 0) { speak(`${n}개 완료! 수고했어요`); show($('#camDone'), true); $('#camDone').textContent = `${n}${C.info.unit}로 인증하러 가기`; $('#camMsg').textContent = ''; }
+  if (C.cir) {
+    if (n >= 2) { speak('서킷 완료! 수고했어요'); show($('#camDone'), true); $('#camDone').textContent = `서킷 ${n}종목 올리러 가기`; $('#camMsg').textContent = ''; }
+    else $('#camMsg').textContent = '서킷은 두 종목 이상 해야 올릴 수 있어요. 닫고 다시 시도해 주세요.';
+  } else if (n > 0) { speak(`${n}개 완료! 수고했어요`); show($('#camDone'), true); $('#camDone').textContent = `${n}${C.info.unit}로 인증하러 가기`; $('#camMsg').textContent = ''; }
   else { $('#camMsg').textContent = '아직 센 개수가 없어요. 닫고 다시 시도해 주세요.'; }
 }
 function closeCam() {
   if (!C.on) return;
   C.running = false; cancelAnimationFrame(C.raf);
   if (C.rec) { try { C.rec.onstop = null; C.rec.stop(); } catch (_) { /* 무시 */ } C.rec = null; }
-  clearTimeout(C.recStop); camStopStream();
+  clearTimeout(C.recStop); camStopStream(); show($('#camNext'), false);
   try { $('#camCv').getContext('2d')?.clearRect(0, 0, $('#camCv').width, $('#camCv').height); } catch (_) { /* 무시 */ }
   $('#camsheet').classList.remove('open');
   C.on = false;
 }
 $('#camBtn').addEventListener('click', () => openCam(cur));
 $('#camGo').addEventListener('click', camStart);
-$('#camClose').addEventListener('click', () => { closeCam(); $('#sheet').classList.add('open'); });
+$('#camClose').addEventListener('click', () => { const cir = !!C.cir; closeCam(); $(cir ? '#cirsheet' : '#sheet').classList.add('open'); });
+$('#camNext').addEventListener('click', () => cirNext());
 $('#camDone').addEventListener('click', () => {
+  if (C.cir) {
+    const parts = C.cir.done.filter(x => x.n > 0), blob = C.blob, mime = C.mime, snap = C.snap;
+    closeCam(); openCirPost(blob, mime, snap, parts); return;
+  }
   const n = C.st.count, ex = C.ex, blob = C.blob, mime = C.mime, snap = C.snap;
   closeCam();
   $('#sheet').classList.add('open');
@@ -1907,6 +1953,93 @@ $('#camDone').addEventListener('click', () => {
     $('#prev').innerHTML = `<img src="${URL.createObjectURL(snap)}" alt="마지막 장면">`;
   }
   $('#shHint').textContent = `카메라가 ${n}${EX[ex].unit} 셌어요. "📷 카메라가 셈" 표시가 붙어요.`;
+});
+
+/* ---------- 서킷: 입장한 뒤 여러 종목을 이어서 한 번에 (개수는 모두 기록으로) ---------- */
+const CIR_KEY = 'matttam_circuit';
+let cirPlan = [], cirPost = null;
+const cirExOk = k => EX[k] && !EX[k].track;
+function renderCirRows() {
+  $('#cirRows').innerHTML = cirPlan.map((x, i) => `<div class="cirrow"><span class="cirn">${i + 1}</span>
+    <select data-ci="${i}" aria-label="${i + 1}번째 종목">${EX_ORDER.filter(cirExOk).map(k => `<option value="${esc(k)}"${k === x.ex ? ' selected' : ''}>${esc(exName(k))}${RepCount.KINDS.includes(k) ? ' 📷' : ''}</option>`).join('')}</select>
+    <input type="number" inputmode="decimal" min="1" data-cg="${i}" value="${esc(String(x.goal))}" aria-label="${i + 1}번째 목표"><span class="unit">${esc(EX[x.ex].unit)}</span>
+    ${cirPlan.length > 2 ? `<button type="button" class="link cirx" data-cx="${i}" aria-label="${i + 1}번째 종목 빼기">✕</button>` : '<span class="cirx"></span>'}</div>`).join('');
+  show($('#cirAdd'), cirPlan.length < 8);
+}
+function openCirPlan() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(CIR_KEY) || '[]'); } catch (_) { /* 무시 */ }
+  cirPlan = (Array.isArray(saved) ? saved : []).filter(x => x && cirExOk(x.ex) && num(x.goal) > 0).slice(0, 8);
+  if (cirPlan.length < 2) cirPlan = [{ ex: 'push', goal: 30 }, { ex: 'squat', goal: 20 }].filter(x => cirExOk(x.ex));
+  $('#cirErr').textContent = '';
+  renderCirRows();
+  $('#sheet').classList.remove('open');
+  $('#cirsheet').classList.add('open');
+}
+$('#cirBtn').addEventListener('click', openCirPlan);
+$('#cirRows').addEventListener('change', e => {
+  const sel = e.target.closest('[data-ci]'); if (sel) { cirPlan[+sel.dataset.ci].ex = sel.value; renderCirRows(); }
+});
+$('#cirRows').addEventListener('input', e => {
+  const g = e.target.closest('[data-cg]'); if (g) cirPlan[+g.dataset.cg].goal = parseFloat(g.value) || 0;
+});
+$('#cirRows').addEventListener('click', e => {
+  const x = e.target.closest('[data-cx]'); if (x && cirPlan.length > 2) { cirPlan.splice(+x.dataset.cx, 1); renderCirRows(); }
+});
+$('#cirAdd').addEventListener('click', () => {
+  if (cirPlan.length >= 8) return;
+  const used = new Set(cirPlan.map(x => x.ex));
+  cirPlan.push({ ex: EX_ORDER.filter(cirExOk).find(k => !used.has(k)) || cirPlan[0].ex, goal: 20 });
+  renderCirRows();
+});
+$('#cirClose').addEventListener('click', () => { $('#cirsheet').classList.remove('open'); $('#sheet').classList.add('open'); });
+$('#cirGo').addEventListener('click', () => {
+  if (!status.entered) { $('#cirErr').textContent = '서킷은 오늘 입장한 뒤에 할 수 있어요.'; return; }
+  if (cirPlan.length < 2) { $('#cirErr').textContent = '두 종목 이상 넣어 주세요.'; return; }
+  if (cirPlan.some(x => !(num(x.goal) > 0))) { $('#cirErr').textContent = '종목마다 목표를 1 이상 적어 주세요.'; return; }
+  try { localStorage.setItem(CIR_KEY, JSON.stringify(cirPlan)); } catch (_) { /* 무시 */ }
+  $('#cirsheet').classList.remove('open');
+  openCam(cirPlan[0].ex, cirPlan.map(x => ({ ex: x.ex, goal: num(x.goal) })));
+});
+function openCirPost(blob, mime, snap, parts) {
+  let f = null;
+  if (blob) f = { f: new File([blob], `circuit-${Date.now()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, { type: mime }), kind: 'video' };
+  else if (snap) f = { f: new File([snap], `circuit-${Date.now()}.jpg`, { type: 'image/jpeg' }), kind: 'image' };
+  cirPost = { file: f, parts };
+  const u = f ? URL.createObjectURL(f.f) : '';
+  $('#cpPrev').innerHTML = !f ? '<p class="hint">영상이 없어요. 닫고 다시 찍어 주세요.</p>' : f.kind === 'video' ? `<video src="${u}" controls playsinline muted></video>` : `<img src="${u}" alt="마지막 장면">`;
+  $('#cpRows').innerHTML = parts.map((x, i) => `<div class="cprow"><b>${i + 1}. ${esc(exName(x.ex))}</b>
+    <input type="number" inputmode="decimal" min="0" data-cpn="${i}" value="${esc(String(x.n))}" aria-label="${esc(exName(x.ex))} 개수"><span class="unit">${esc(EX[x.ex].unit)}</span>
+    <small>${x.cam ? `📷 카메라가 셈 ${x.n}` : '직접 입력'}</small></div>`).join('');
+  $('#cpCap').value = ''; $('#cpErr').textContent = ''; $('#cpGo').disabled = false; $('#cpGo').textContent = '서킷 올리기';
+  $('#cpsheet').classList.add('open');
+}
+$('#cpClose').addEventListener('click', () => { if (window.confirm('찍은 서킷을 올리지 않고 닫을까요?')) { cirPost = null; $('#cpsheet').classList.remove('open'); } });
+$('#cpGo').addEventListener('click', async () => {
+  const err = $('#cpErr'), cp = cirPost; if (!cp) return;
+  const parts = cp.parts.map((x, i) => {
+    const a = parseFloat($(`#cpRows [data-cpn="${i}"]`).value);
+    return { exercise: x.ex, amount: a, cam: !!(x.cam && a <= x.n) };
+  }).filter(x => x.amount > 0);
+  if (parts.length < 2) { err.textContent = '두 종목 이상 개수가 있어야 서킷으로 올릴 수 있어요.'; return; }
+  if (!cp.file) { err.textContent = '영상이 없어요. 닫고 다시 찍어 주세요.'; return; }
+  const btn = $('#cpGo'); btn.disabled = true; btn.textContent = '올리는 중…';
+  let path = null;
+  try {
+    const up = cp.file.kind === 'image' ? await shrinkImage(cp.file.f) : { blob: cp.file.f, type: cp.file.f.type || 'video/mp4', ext: cp.file.f.name.split('.').pop() };
+    if (up.blob.size > MAX_FILE) throw new Error('파일이 너무 커요 (최대 20MB).');
+    path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${up.ext}`;
+    unwrap(await sb.storage.from('proofs').upload(path, up.blob, { contentType: up.type, upsert: false }));
+    unwrap(await sb.rpc('post_circuit', { p_media_path: path, p_media_type: cp.file.kind, p_caption: $('#cpCap').value.trim() || null, p_parts: parts }));
+    path = null; cirPost = null;
+    $('#cpsheet').classList.remove('open');
+    await loadAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast(`서킷 인증 완료! ${parts.length}종목 개수가 모두 기록에 쌓였어요`);
+  } catch (x) {
+    err.textContent = friendly(x);
+    if (path) await sb.storage.from('proofs').remove([path]).catch(() => {});
+  } finally { btn.disabled = false; btn.textContent = '서킷 올리기'; }
 });
 
 /* ---------- 인스타 스토리 공유 카드 ---------- */

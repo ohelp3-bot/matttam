@@ -118,6 +118,7 @@
   <form class="panel" id="form">
     <h2 id="shT">운동 인증</h2>
     <p class="hint" id="shHint"></p>
+    <button type="button" class="no wide cirb" id="cirBtn" hidden>🔁 서킷 촬영 · 여러 종목 이어서 한 번에</button>
     <div class="ex" id="exBtns"></div>
     <div class="custom" id="customBox" hidden>
       <label for="exName">종목 이름</label>
@@ -220,7 +221,33 @@
     <p class="msg" id="camMsg" aria-live="polite"></p>
     <label class="wchk"><input type="checkbox" id="camRec" checked> <span id="camRecL">찍은 영상으로 바로 인증하기</span></label>
     <div class="btns"><button type="button" class="no" id="camClose">닫기</button><button type="button" class="go" id="camGo">카메라 켜기</button></div>
+    <button type="button" class="no wide" id="camNext" hidden>다음 종목 ›</button>
     <button type="button" class="go wide" id="camDone" hidden>인증하러 가기</button>
+  </div>
+</div>
+
+<!-- 서킷 만들기 (입장 후 자랑용, 개수는 기록으로 쳐 줌) -->
+<div class="sheet" id="cirsheet" role="dialog" aria-modal="true" aria-labelledby="cirT">
+  <div class="panel">
+    <h2 id="cirT">🔁 서킷 만들기</h2>
+    <p class="hint">순서대로 이어서 해요. 목표를 채우면 소리와 함께 다음 종목으로 넘어가요. 📷 푸시업·스쿼트는 카메라가 세고, 나머지는 "다음 종목" 버튼으로 넘겨요. 한 개수는 모두 내 기록으로 쳐요.</p>
+    <div id="cirRows"></div>
+    <button type="button" class="link" id="cirAdd">+ 종목 추가</button>
+    <p class="err" id="cirErr"></p>
+    <div class="btns"><button type="button" class="no" id="cirClose">닫기</button><button type="button" class="go" id="cirGo">카메라 켜고 시작</button></div>
+  </div>
+</div>
+
+<!-- 서킷 올리기 -->
+<div class="sheet" id="cpsheet" role="dialog" aria-modal="true" aria-labelledby="cpT">
+  <div class="panel">
+    <h2 id="cpT">🔁 서킷 올리기</h2>
+    <div class="prev" id="cpPrev"></div>
+    <div id="cpRows"></div>
+    <label for="cpCap">한마디 (선택)</label>
+    <input id="cpCap" type="text" maxlength="80" placeholder="예: 아침 서킷 3라운드">
+    <p class="err" id="cpErr"></p>
+    <div class="btns"><button type="button" class="no" id="cpClose">취소</button><button type="button" class="go" id="cpGo">서킷 올리기</button></div>
   </div>
 </div>
 

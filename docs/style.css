@@ -450,3 +450,19 @@ body.metab .tabbar{z-index:12}
 .vfp{position:absolute;width:76px;height:76px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-style:normal;font-size:32px;display:grid;place-items:center;padding-left:5px;pointer-events:none}
 .vfp[hidden]{display:none}
 body.vfon{overflow:hidden}
+/* 서킷 */
+.cirb{margin:0 0 10px;border-style:dashed}
+.cirrow{display:grid;grid-template-columns:22px 1fr 76px 26px 26px;gap:6px;align-items:center;margin:0 0 8px}
+.cirrow select,.cirrow input{min-height:42px;margin:0}
+.cirn{font-weight:900;color:var(--fire);text-align:center}
+.cirrow .unit{font-size:13px;color:var(--mute)}
+.cirx{min-height:0;padding:0;text-decoration:none;color:var(--mute);font-size:16px}
+#cirAdd{margin:2px 0 8px;text-decoration:none;color:var(--fire);font-weight:700}
+.cprow{display:grid;grid-template-columns:1fr 80px 26px;gap:6px;align-items:center;margin:8px 0 0}
+.cprow small{grid-column:1/-1;margin-top:-4px;font-size:12px;color:var(--mute)}
+.cprow input{min-height:40px;margin:0}
+#cpPrev video,#cpPrev img{width:100%;max-height:46vh;object-fit:contain;border-radius:14px;background:#000}
+.stamp.cirst{letter-spacing:-.02em}
+.cparts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}
+.cpt{font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.cpt b{font-weight:800}
